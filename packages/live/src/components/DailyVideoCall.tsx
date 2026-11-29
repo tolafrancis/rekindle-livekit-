@@ -2423,6 +2423,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
       onMuteParticipant={(id) => muteParticipant(id)}
       waitingRoom={waitingRoomParticipants.map((w: any) => ({ sessionId: w.session_id, userName: w.user_name }))}
       onAdmit={(id) => admitFromWaitingRoom(id)}
+      verse={scriptureControl?.onScreenVerse ?? null}
     />
   );
   const withAttach = (node: React.ReactNode) => (

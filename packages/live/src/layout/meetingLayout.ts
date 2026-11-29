@@ -226,9 +226,11 @@ export function resolveStage(input: ResolveInput): Stage {
     const mode = state.screenShareMode;
     let main: string[] = [];
     if (mode === 'screen-speaker') {
-      // The presenter's camera sits beside their screen, unless the host has
-      // spotlit someone else.
-      main = [spot[0] ?? sharer.sessionId];
+      // Beside the screen: the spotlit person; with nobody spotlit, whoever
+      // is talking (2026-11-29, Tola: the speaker should be spotlit
+      // automatically during a presentation), and the presenter between
+      // speakers.
+      main = [spot[0] ?? active ?? sharer.sessionId];
     } else if (mode === 'screen-dual') {
       main = spot.slice(0, 2);
       // Fewer than two spotlit: fill from the sharer, then whoever is talking,
@@ -244,7 +246,7 @@ export function resolveStage(input: ResolveInput): Stage {
     const thumbnails = mode === 'screen-only' ? [] : thumbsExcept(main);
     return {
       kind: 'screen', main, screenOf: sharer.sessionId, screenMode: mode, thumbnails,
-      reason: spot.length ? 'spotlight' : 'none',
+      reason: spot.length ? 'spotlight' : active && main.includes(active) ? 'active' : 'none',
     };
   }
 

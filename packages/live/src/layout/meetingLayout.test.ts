@@ -93,10 +93,16 @@ test('E4: screen + speaker and screen + dual keep everyone else as thumbnails', 
   assert.deepEqual(dualStage.thumbnails, ['C', 'D']);
 });
 
-test('E5: during a share with nobody spotlit, the presenter takes the speaker tile', () => {
+test('E5: during a share with nobody spotlit, whoever is talking takes the speaker tile, the presenter between speakers', () => {
   const sharing = room.map((p) => ({ ...p, hasScreenShare: p.sessionId === 'C' }));
   const stage = resolveStage({ state: DEFAULT_LAYOUT_STATE, participants: sharing, activeSpeakerId: 'A' });
-  assert.deepEqual(stage.main, ['C']);
+  assert.deepEqual(stage.main, ['A']);
+  assert.equal(stage.reason, 'active');
+  const quiet = resolveStage({ state: DEFAULT_LAYOUT_STATE, participants: sharing });
+  assert.deepEqual(quiet.main, ['C']);
+  // A spotlight still wins over the speaker.
+  const spot = resolveStage({ state: { ...DEFAULT_LAYOUT_STATE, spotlightParticipants: ['B'] }, participants: sharing, activeSpeakerId: 'A' });
+  assert.deepEqual(spot.main, ['B']);
   // Screen + Dual: the presenter, then whoever is talking.
   const dualStage = resolveStage({ state: { ...DEFAULT_LAYOUT_STATE, screenShareMode: 'screen-dual' }, participants: sharing, activeSpeakerId: 'B' });
   assert.deepEqual(dualStage.main, ['C', 'B']);

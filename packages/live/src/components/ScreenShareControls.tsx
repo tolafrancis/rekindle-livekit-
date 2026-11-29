@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useImperativeHandle, useRef, useState, f
 import { createPortal } from 'react-dom';
 import {
   Mic, MicOff, Video, VideoOff, MonitorOff, Users, PhoneOff, Hand,
-  ChevronDown, ChevronUp, ExternalLink, GripVertical, Minimize2, Maximize2,
+  ChevronDown, ChevronUp, ExternalLink, GripVertical, Minimize2, Maximize2, BookOpen,
 } from 'lucide-react';
 import { useLanguage } from '@rekindle/features/LanguageContext';
 
@@ -20,8 +20,10 @@ import { useLanguage } from '@rekindle/features/LanguageContext';
  *  - Everywhere else (or after closing the pop-out): a draggable bar inside
  *    the meeting page that can be minimized to a small pill.
  *
- * The participants list can be collapsed so the bar stays small, the same
- * way Zoom lets you hide the participant strip while sharing.
+ * The participants list shows by default (2026-11-29, Tola: while presenting
+ * on another tab you should still see who's online) and can be collapsed;
+ * minimizing hides it. A Live Scripture verse quoted during the share shows
+ * in the pop-out too, with Expand to read it large.
  */
 
 export interface ScreenShareControlsParticipant {
@@ -50,6 +52,18 @@ export interface ScreenShareControlsProps {
   onAdmit: (sessionId: string) => void;
   /** Hide the in-page bar (e.g. Android system PiP); the pop-out still shows. */
   hideInPage?: boolean;
+  /** The Live Scripture verse on screen right now, if any. Shown in the
+   *  pop-out only: the meeting page already shows the verse card. */
+  verse?: ShareVerse | null;
+}
+
+export interface ShareVerse {
+  id: string;
+  reference: string | null;
+  version: string | null;
+  text: string | null;
+  listener_text?: string | null;
+  listener_version?: string | null;
 }
 
 export interface ScreenShareControlsHandle {
@@ -86,6 +100,8 @@ function copyStyles(target: Window) {
 const POPOUT_WIDTH = 340;
 const POPOUT_HEIGHT_COLLAPSED = 132;
 const POPOUT_HEIGHT_EXPANDED = 420;
+const POPOUT_VERSE_EXTRA = 120;
+const POPOUT_VERSE_EXPANDED_EXTRA = 300;
 const POPOUT_MINI_WIDTH = 300;
 const POPOUT_MINI_HEIGHT = 56;
 
@@ -98,7 +114,11 @@ const returnToMeeting = () => {
 export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenShareControlsProps>((props, ref) => {
   const { isSharing } = props;
   const [popout, setPopout] = useState<Window | null>(null);
-  const [showPeople, setShowPeople] = useState(false);
+  const [showPeople, setShowPeople] = useState(true);
+  const [verseExpanded, setVerseExpanded] = useState(false);
+  const verse = props.verse?.text ? props.verse : null;
+  // A new verse starts compact.
+  useEffect(() => { setVerseExpanded(false); }, [verse?.id]);
   const [minimized, setMinimized] = useState(false);
   const isSharingRef = useRef(isSharing);
   isSharingRef.current = isSharing;
@@ -113,7 +133,7 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
   const openPopout = useCallback(() => {
     const pip = getDocPiP();
     if (!pip || pip.window) return;
-    pip.requestWindow({ width: POPOUT_WIDTH, height: POPOUT_HEIGHT_COLLAPSED })
+    pip.requestWindow({ width: POPOUT_WIDTH, height: POPOUT_HEIGHT_EXPANDED })
       .then((w) => {
         copyStyles(w);
         w.document.title = 'Meeting controls';
@@ -136,7 +156,7 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
       returnToMeeting();
       closePopout();
     }
-    if (isSharing) setMinimized(false);
+    if (isSharing && !wasSharingRef.current) { setMinimized(false); setShowPeople(true); }
     wasSharingRef.current = isSharing;
   }, [isSharing, closePopout]);
   useEffect(() => () => { getDocPiP()?.window?.close(); }, []);
@@ -165,19 +185,23 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
   }, [props.onStopShare]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Size the pop-out to what it shows: a small strip when minimized, taller
-  // when the participant list is open.
+  // when the participant list is open or a verse is up. If the browser won't
+  // resize, the people list shrinks and scrolls instead.
   const [popMini, setPopMini] = useState(false);
   useEffect(() => {
     if (!popout) return;
     const chromeW = popout.outerWidth - popout.innerWidth;
     const chromeH = popout.outerHeight - popout.innerHeight;
+    const verseExtra = !verse ? 0 : verseExpanded ? POPOUT_VERSE_EXPANDED_EXTRA : POPOUT_VERSE_EXTRA;
+    const maxH = (popout.screen?.availHeight || 900) - 40;
     try {
       popout.resizeTo(
         (popMini ? POPOUT_MINI_WIDTH : POPOUT_WIDTH) + chromeW,
-        (popMini ? POPOUT_MINI_HEIGHT : showPeople ? POPOUT_HEIGHT_EXPANDED : POPOUT_HEIGHT_COLLAPSED) + chromeH,
+        Math.min(maxH, (popMini ? POPOUT_MINI_HEIGHT
+          : (showPeople && !verseExpanded ? POPOUT_HEIGHT_EXPANDED : POPOUT_HEIGHT_COLLAPSED) + verseExtra) + chromeH),
       );
     } catch { /* resize needs a gesture in some browsers; user can drag */ }
-  }, [showPeople, popMini, popout]);
+  }, [showPeople, popMini, popout, !!verse, verseExpanded]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!popout) setPopMini(false); }, [popout]);
 
   if (popout) {
@@ -189,6 +213,7 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
             onToggleMic={props.onToggleMic}
             onStopShare={stopAndReturn}
             onExpand={() => setPopMini(false)}
+            onShowVerse={verse ? () => { setPopMini(false); setVerseExpanded(true); } : undefined}
           />
         ) : (
           <ControlsPanel
@@ -198,6 +223,9 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
             onTogglePeople={() => setShowPeople((v) => !v)}
             fillHeight
             headerExtra={<MinimizeButton onClick={() => setPopMini(true)} />}
+            verse={verse}
+            verseExpanded={verseExpanded}
+            onToggleVerse={() => setVerseExpanded((v) => !v)}
           />
         )}
       </div>,
@@ -216,6 +244,7 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
       showPeople={showPeople}
       onTogglePeople={() => setShowPeople((v) => !v)}
       onPopout={supportsPopoutControls() ? openPopout : undefined}
+      verse={null}
     />
   );
 });
@@ -227,6 +256,8 @@ interface PanelProps extends ScreenShareControlsProps {
   fillHeight?: boolean;
   headerExtra?: React.ReactNode;
   dragHandle?: React.ReactNode;
+  verseExpanded?: boolean;
+  onToggleVerse?: () => void;
 }
 
 const btn = 'flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors';
@@ -235,6 +266,7 @@ const ControlsPanel: React.FC<PanelProps> = ({
   isMicOn, isCameraOn, onToggleMic, onToggleCamera, onStopShare, onLeave,
   participants, raisedHandIds, isModerator, onMuteParticipant, waitingRoom, onAdmit,
   showPeople, onTogglePeople, fillHeight, headerExtra, dragHandle,
+  verse, verseExpanded, onToggleVerse,
 }) => {
   const { t } = useLanguage();
   const hands = new Set(raisedHandIds);
@@ -290,7 +322,11 @@ const ControlsPanel: React.FC<PanelProps> = ({
         </button>
       </div>
 
-      {showPeople && (
+      {verse && (
+        <VerseBox verse={verse} expanded={!!verseExpanded} onToggle={onToggleVerse} fillHeight={fillHeight} />
+      )}
+
+      {showPeople && !(verse && verseExpanded) && (
         <div className={`border-t border-white/10 overflow-y-auto px-2 py-2 ${fillHeight ? 'min-h-0 flex-1' : 'max-h-64'}`}>
           {isModerator && waitingRoom.length > 0 && (
             <div className="mb-2 space-y-1">
@@ -344,6 +380,42 @@ const ControlsPanel: React.FC<PanelProps> = ({
   );
 };
 
+/** The quoted verse: a few lines, or the whole passage in large text. */
+const VerseBox: React.FC<{ verse: ShareVerse; expanded: boolean; onToggle?: () => void; fillHeight?: boolean }> = ({ verse, expanded, onToggle, fillHeight }) => {
+  const { t } = useLanguage();
+  const version = verse.listener_text ? `${verse.listener_version ?? ''} / ${verse.version ?? ''}` : verse.version;
+  const main = verse.listener_text || verse.text;
+  const second = verse.listener_text ? verse.text : null;
+  return (
+    <section
+      aria-live="polite"
+      className={`mx-2 mb-2 flex flex-col rounded-lg border border-indigo-400/30 bg-indigo-500/15 px-3 py-2 ${expanded && fillHeight ? 'min-h-0 flex-1' : 'shrink-0'}`}
+    >
+      <div className="flex items-center gap-2">
+        <BookOpen className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
+        <p className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-indigo-300">
+          {verse.reference}{version ? ` · ${version}` : ''}
+        </p>
+        {onToggle && (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={expanded}
+            className="flex shrink-0 items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 text-[11px] font-medium hover:bg-white/25"
+          >
+            {expanded ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+            {expanded ? t('dailyVideoCall', 'verseShowLess', 'Show less') : t('dailyVideoCall', 'verseExpand', 'Expand')}
+          </button>
+        )}
+      </div>
+      <div className={expanded ? `mt-1.5 overflow-y-auto ${fillHeight ? 'min-h-0 flex-1' : 'max-h-[60vh]'}` : 'mt-1'}>
+        <p className={expanded ? 'text-lg leading-snug font-medium text-white' : 'line-clamp-3 text-sm leading-snug text-white'}>{main}</p>
+        {expanded && second && <p className="mt-2 text-sm leading-snug text-white/70">{second}</p>}
+      </div>
+    </section>
+  );
+};
+
 const MinimizeButton: React.FC<{ onClick: () => void }> = ({ onClick }) => {
   const { t } = useLanguage();
   return (
@@ -355,11 +427,16 @@ const MinimizeButton: React.FC<{ onClick: () => void }> = ({ onClick }) => {
 };
 
 /** The minimized pop-out: just mic, Stop Share and expand. */
-const MiniStrip: React.FC<{ isMicOn: boolean; onToggleMic: () => void; onStopShare: () => void; onExpand: () => void }> = ({ isMicOn, onToggleMic, onStopShare, onExpand }) => {
+const MiniStrip: React.FC<{ isMicOn: boolean; onToggleMic: () => void; onStopShare: () => void; onExpand: () => void; onShowVerse?: () => void }> = ({ isMicOn, onToggleMic, onStopShare, onExpand, onShowVerse }) => {
   const { t } = useLanguage();
   return (
     <div className="flex h-full items-center justify-between gap-1 px-2">
       <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-green-400" />
+      {onShowVerse && (
+        <button type="button" onClick={onShowVerse} className="rounded-full bg-indigo-500/30 p-1.5 text-indigo-200 hover:bg-indigo-500/50" title={t('dailyVideoCall', 'showVerse', 'Show verse')} aria-label={t('dailyVideoCall', 'showVerse', 'Show verse')}>
+          <BookOpen className="h-4 w-4" />
+        </button>
+      )}
       <button type="button" onClick={onToggleMic} className="rounded-full p-1.5 hover:bg-white/10" aria-label={isMicOn ? t('dailyVideoCall', 'mute', 'Mute') : t('dailyVideoCall', 'unmute', 'Unmute')}>
         {isMicOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4 text-red-400" />}
       </button>
