@@ -153,6 +153,35 @@ export async function editScriptureVerse(
   }
 }
 
+/**
+ * Keeps the on-screen verse up longer (2026-11-29, Tola). Every screen hides
+ * a verse at created_at + display_seconds, so this puts the same verse up
+ * again as a new event: addSeconds > 0 adds that much to the time left,
+ * 0 keeps it until someone hides or replaces it.
+ */
+export async function extendScriptureVerse(
+  sessionId: string,
+  ministryId: string,
+  verse: {
+    reference: string | null;
+    version: string | null;
+    text: string | null;
+    attribution: string | null;
+    listener_text?: string | null;
+    listener_version?: string | null;
+    display_seconds: number;
+    created_at: string;
+  },
+  addSeconds: number,
+): Promise<string | null> {
+  if (!verse.text) return 'Nothing on screen to extend.';
+  const left = verse.display_seconds > 0
+    ? Math.max(0, Math.ceil((new Date(verse.created_at).getTime() + verse.display_seconds * 1000 - Date.now()) / 1000))
+    : 0;
+  const display_seconds = addSeconds > 0 ? left + addSeconds : 0;
+  return editScriptureVerse(sessionId, ministryId, { ...verse, display_seconds }, verse.text);
+}
+
 /** Clears whatever verse is currently on screen for a session. */
 export async function hideScriptureVerse(sessionId: string, ministryId: string): Promise<void> {
   try {

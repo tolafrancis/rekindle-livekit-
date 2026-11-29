@@ -14,7 +14,7 @@ import { useDraggableOverlay } from '../useDraggableOverlay';
 import { useStackAbove } from '../useStackAbove';
 import { updateCaptionPrefs, useCaptionPrefs } from '../captionPrefs';
 import { ScripturePanel, useCurrentScripture, type ScriptureEvent } from './ScripturePanel';
-import { useScriptureSettings, showScriptureVerse, hideScriptureVerse, editScriptureVerse } from './liveScripture';
+import { useScriptureSettings, showScriptureVerse, hideScriptureVerse, editScriptureVerse, extendScriptureVerse } from './liveScripture';
 import { ScriptureDetector, formatReference, parseReference } from '@rekindle/features/scripture/parser';
 import type { LiveCaptionsBridge } from '../useLiveCaptions';
 import { publicWebOrigin } from '@rekindle/features/platform';
@@ -112,6 +112,9 @@ export interface ScriptureControlState {
   /** Host only: puts new wording for the on-screen verse up for everyone.
    *  Returns an error message, or null on success. */
   onEdit: (text: string) => Promise<string | null>;
+  /** Keeps the on-screen verse up longer: seconds > 0 adds that much time,
+   *  0 keeps it until hidden (2026-11-29). Returns an error or null. */
+  onExtend: (seconds: number) => Promise<string | null>;
   /** A meeting co-host who isn't a ministry admin: the database won't take
    *  their verses, so Show / Edit / Hide / turning it on send a request to
    *  the host and ministry admins in the meeting instead (2026-11-21). */
@@ -457,7 +460,8 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
     | { kind: 'turned_on' }
     | { kind: 'show'; reference: string }
     | { kind: 'hide' }
-    | { kind: 'edit'; text: string; reference?: string };
+    | { kind: 'edit'; text: string; reference?: string }
+    | { kind: 'extend'; seconds: number; reference?: string };
   const requestChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const requesterName = (user?.user_metadata?.full_name as string | undefined)
     || user?.email?.split('@')[0] || 'A co-host';
@@ -526,16 +530,20 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
           } else if (req.kind === 'edit' && cur.verse) {
             const err = await editScriptureVerse(cur.sessionId, ministryId, cur.verse, req.text);
             if (err) toast({ title: 'Could not update the verse', description: err, variant: 'destructive' });
+          } else if (req.kind === 'extend' && cur.verse) {
+            const err = await extendScriptureVerse(cur.sessionId, ministryId, cur.verse, req.seconds);
+            if (err) toast({ title: 'Could not extend the verse', description: err, variant: 'destructive' });
           }
         };
         const title = req.kind === 'turn_on' ? `${who} wants to turn on Live Scripture`
           : req.kind === 'show' ? `${who} wants to show ${req.reference}`
           : req.kind === 'hide' ? `${who} wants to hide the verse`
+          : req.kind === 'extend' ? `${who} wants to keep the verse on screen ${req.seconds > 0 ? `${Math.round(req.seconds / 60)} more min` : 'until hidden'}`
           : `${who} edited the verse text`;
         const description = req.kind === 'edit'
           ? (req.text.length > 140 ? `${req.text.slice(0, 140)}…` : req.text)
           : 'Only ministry admins can put verses on screen.';
-        const label = req.kind === 'turn_on' ? 'Turn on' : req.kind === 'hide' ? 'Hide' : req.kind === 'edit' ? 'Use edit' : 'Show';
+        const label = req.kind === 'turn_on' ? 'Turn on' : req.kind === 'hide' ? 'Hide' : req.kind === 'edit' ? 'Use edit' : req.kind === 'extend' ? 'Extend' : 'Show';
         toast({
           title,
           description,
@@ -793,6 +801,15 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
     }
     return editScriptureVerse(scriptureSessionId, ministryId, onScreenVerse, text);
   };
+  const extendVerse = async (seconds: number): Promise<string | null> => {
+    if (!scriptureSessionId || !onScreenVerse) return 'Nothing on screen to extend.';
+    if (canShowVerses === false) {
+      sendScriptureRequest({ kind: 'extend', seconds, reference: onScreenVerse.reference ?? undefined });
+      toast({ title: 'Asked the host to extend the verse' });
+      return null;
+    }
+    return extendScriptureVerse(scriptureSessionId, ministryId, onScreenVerse, seconds);
+  };
 
   useEffect(() => {
     onScriptureStateChange?.({
@@ -807,6 +824,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
       hiding: scriptureHiding,
       onHide: hideVerse,
       onEdit: editVerse,
+      onExtend: extendVerse,
       needsApproval: canShowVerses === false,
       canControl: canControlScripture,
       isHost,
@@ -1104,6 +1122,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
                   sessionId={displaySessionId}
                   variant="card"
                   onEdit={canControlScripture ? editVerse : undefined}
+                  onExtend={canControlScripture ? extendVerse : undefined}
                 />
               </div>
             </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pencil, Check, X, Loader2 } from 'lucide-react';
+import { Pencil, Check, X, Loader2, Clock, Pin } from 'lucide-react';
 import { supabase } from '@rekindle/supabase';
 
 /**
@@ -94,6 +94,27 @@ export function useCurrentScripture(sessionId: string | undefined): ScriptureEve
   return latest;
 }
 
+/** Seconds until a timed verse hides itself, ticking; null when it stays
+ *  until hidden (display_seconds 0) or there's no verse. */
+export function useVerseSecondsLeft(verse: { created_at?: string; display_seconds?: number } | null | undefined): number | null {
+  const end = verse?.created_at && verse.display_seconds && verse.display_seconds > 0
+    ? new Date(verse.created_at).getTime() + verse.display_seconds * 1000 : null;
+  const calc = () => (end === null ? null : Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+  const [left, setLeft] = useState<number | null>(calc);
+  useEffect(() => {
+    setLeft(calc());
+    if (end === null) return;
+    const timer = setInterval(() => setLeft(calc()), 1000);
+    return () => clearInterval(timer);
+  }, [end]); // eslint-disable-line react-hooks/exhaustive-deps
+  return left;
+}
+
+export const formatSecondsLeft = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+/** How much "+ time" adds to a verse on screen. */
+export const EXTEND_VERSE_SECONDS = 60;
+
 class ScriptureBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -110,6 +131,9 @@ interface ScripturePanelProps {
   /** card only: lets the host change the verse's wording in place. Saving
    *  puts the edited text on everyone's screen. Returns an error or null. */
   onEdit?: (text: string) => Promise<string | null>;
+  /** card only: keeps the verse up longer (seconds > 0 adds time, 0 keeps it
+   *  until hidden). Returns an error or null. */
+  onExtend?: (seconds: number) => Promise<string | null>;
   /** Overlay font size in px (the reference line is scaled from it). */
   size?: number;
   /** Overlay background style, matching the captions' own. */
@@ -124,7 +148,17 @@ const noDrag = { onPointerDown: (e: React.PointerEvent) => e.stopPropagation() }
  *  text, a ring and a shadow, so the verse reads the same over a bright
  *  slide, a white screen share or a dark camera feed. The old card was a 10%
  *  indigo tint that vanished on light backgrounds. */
-const VerseCard: React.FC<{ verse: ScriptureEvent; onEdit?: (text: string) => Promise<string | null> }> = ({ verse, onEdit }) => {
+const VerseCard: React.FC<{ verse: ScriptureEvent; onEdit?: (text: string) => Promise<string | null>; onExtend?: (seconds: number) => Promise<string | null> }> = ({ verse, onEdit, onExtend }) => {
+  const secondsLeft = useVerseSecondsLeft(verse);
+  const [extending, setExtending] = useState(false);
+  const extend = async (seconds: number) => {
+    if (!onExtend) return;
+    setExtending(true);
+    setError(null);
+    const err = await onExtend(seconds);
+    setExtending(false);
+    if (err) setError(err);
+  };
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -210,15 +244,37 @@ const VerseCard: React.FC<{ verse: ScriptureEvent; onEdit?: (text: string) => Pr
         </>
       )}
       {verse.attribution && <p className="mt-2 text-[10px] leading-tight text-white/50">{verse.attribution}</p>}
+      {onExtend && !editing && (
+        <div {...noDrag} className="mt-2 flex flex-wrap items-center justify-end gap-1.5 text-xs">
+          {secondsLeft !== null ? (
+            <>
+              <span className="mr-auto inline-flex items-center gap-1 text-white/60">
+                <Clock className="h-3.5 w-3.5" /> Hides in {formatSecondsLeft(secondsLeft)}
+              </span>
+              <button type="button" disabled={extending} onClick={() => extend(EXTEND_VERSE_SECONDS)} className="rounded-md bg-white/10 px-2 py-1 font-medium text-white hover:bg-white/20 disabled:opacity-60">
+                +1 min
+              </button>
+              <button type="button" disabled={extending} onClick={() => extend(0)} className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 font-medium text-white hover:bg-white/20 disabled:opacity-60">
+                <Pin className="h-3 w-3" /> Keep on screen
+              </button>
+            </>
+          ) : (
+            <span className="mr-auto inline-flex items-center gap-1 text-white/60">
+              <Pin className="h-3.5 w-3.5" /> Stays until hidden
+            </span>
+          )}
+        </div>
+      )}
+      {!editing && error && <p className="mt-1 text-xs text-red-300">{error}</p>}
     </section>
   );
 };
 
-const Inner: React.FC<ScripturePanelProps> = ({ sessionId, variant, size = 36, overlayStyle = 'box', onEdit }) => {
+const Inner: React.FC<ScripturePanelProps> = ({ sessionId, variant, size = 36, overlayStyle = 'box', onEdit, onExtend }) => {
   const verse = useCurrentScripture(sessionId);
   if (!verse) return null;
 
-  if (variant === 'card') return <VerseCard verse={verse} onEdit={onEdit} />;
+  if (variant === 'card') return <VerseCard verse={verse} onEdit={onEdit} onExtend={onExtend} />;
 
   if (variant === 'display') {
     return (
