@@ -5,6 +5,7 @@ import {
   ChevronDown, ChevronUp, ExternalLink, GripVertical, Minimize2, Maximize2, BookOpen,
 } from 'lucide-react';
 import { useLanguage } from '@rekindle/features/LanguageContext';
+import { useVerseSecondsLeft, formatSecondsLeft, EXTEND_VERSE_SECONDS } from './ScripturePanel';
 
 /**
  * Zoom-style floating controls for the person who is sharing their screen
@@ -55,6 +56,9 @@ export interface ScreenShareControlsProps {
   /** The Live Scripture verse on screen right now, if any. Shown in the
    *  pop-out only: the meeting page already shows the verse card. */
   verse?: ShareVerse | null;
+  /** Host: keep the verse on everyone's screen longer (seconds > 0 adds
+   *  time, 0 keeps it until hidden). */
+  onExtendVerse?: (seconds: number) => Promise<string | null>;
 }
 
 export interface ShareVerse {
@@ -64,6 +68,8 @@ export interface ShareVerse {
   text: string | null;
   listener_text?: string | null;
   listener_version?: string | null;
+  display_seconds?: number;
+  created_at?: string;
 }
 
 export interface ScreenShareControlsHandle {
@@ -100,7 +106,7 @@ function copyStyles(target: Window) {
 const POPOUT_WIDTH = 340;
 const POPOUT_HEIGHT_COLLAPSED = 132;
 const POPOUT_HEIGHT_EXPANDED = 420;
-const POPOUT_VERSE_EXTRA = 120;
+const POPOUT_VERSE_EXTRA = 145;
 const POPOUT_VERSE_EXPANDED_EXTRA = 300;
 const POPOUT_MINI_WIDTH = 300;
 const POPOUT_MINI_HEIGHT = 56;
@@ -266,7 +272,7 @@ const ControlsPanel: React.FC<PanelProps> = ({
   isMicOn, isCameraOn, onToggleMic, onToggleCamera, onStopShare, onLeave,
   participants, raisedHandIds, isModerator, onMuteParticipant, waitingRoom, onAdmit,
   showPeople, onTogglePeople, fillHeight, headerExtra, dragHandle,
-  verse, verseExpanded, onToggleVerse,
+  verse, verseExpanded, onToggleVerse, onExtendVerse,
 }) => {
   const { t } = useLanguage();
   const hands = new Set(raisedHandIds);
@@ -323,7 +329,7 @@ const ControlsPanel: React.FC<PanelProps> = ({
       </div>
 
       {verse && (
-        <VerseBox verse={verse} expanded={!!verseExpanded} onToggle={onToggleVerse} fillHeight={fillHeight} />
+        <VerseBox verse={verse} expanded={!!verseExpanded} onToggle={onToggleVerse} fillHeight={fillHeight} onExtend={onExtendVerse} />
       )}
 
       {showPeople && !(verse && verseExpanded) && (
@@ -381,8 +387,23 @@ const ControlsPanel: React.FC<PanelProps> = ({
 };
 
 /** The quoted verse: a few lines, or the whole passage in large text. */
-const VerseBox: React.FC<{ verse: ShareVerse; expanded: boolean; onToggle?: () => void; fillHeight?: boolean }> = ({ verse, expanded, onToggle, fillHeight }) => {
+const VerseBox: React.FC<{
+  verse: ShareVerse; expanded: boolean; onToggle?: () => void; fillHeight?: boolean;
+  onExtend?: (seconds: number) => Promise<string | null>;
+}> = ({ verse, expanded, onToggle, fillHeight, onExtend }) => {
   const { t } = useLanguage();
+  const secondsLeft = useVerseSecondsLeft(verse);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { setError(null); }, [verse.id]);
+  const extend = async (seconds: number) => {
+    if (!onExtend) return;
+    setBusy(true);
+    setError(null);
+    const err = await onExtend(seconds);
+    setBusy(false);
+    if (err) setError(err);
+  };
   const version = verse.listener_text ? `${verse.listener_version ?? ''} / ${verse.version ?? ''}` : verse.version;
   const main = verse.listener_text || verse.text;
   const second = verse.listener_text ? verse.text : null;
@@ -412,6 +433,26 @@ const VerseBox: React.FC<{ verse: ShareVerse; expanded: boolean; onToggle?: () =
         <p className={expanded ? 'text-lg leading-snug font-medium text-white' : 'line-clamp-3 text-sm leading-snug text-white'}>{main}</p>
         {expanded && second && <p className="mt-2 text-sm leading-snug text-white/70">{second}</p>}
       </div>
+      {(secondsLeft !== null || onExtend) && (
+        <div className="mt-1.5 flex shrink-0 items-center gap-1.5 text-[11px]">
+          <span className="mr-auto text-white/60">
+            {secondsLeft !== null
+              ? `${t('dailyVideoCall', 'verseHidesIn', 'Hides in')} ${formatSecondsLeft(secondsLeft)}`
+              : t('dailyVideoCall', 'verseStays', 'Stays until hidden')}
+          </span>
+          {onExtend && secondsLeft !== null && (
+            <>
+              <button type="button" disabled={busy} onClick={() => extend(EXTEND_VERSE_SECONDS)} className="rounded-md bg-white/15 px-2 py-0.5 font-medium hover:bg-white/25 disabled:opacity-60">
+                +1 min
+              </button>
+              <button type="button" disabled={busy} onClick={() => extend(0)} className="rounded-md bg-white/15 px-2 py-0.5 font-medium hover:bg-white/25 disabled:opacity-60">
+                {t('dailyVideoCall', 'verseKeep', 'Keep on screen')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {error && <p className="mt-1 text-[11px] text-red-300">{error}</p>}
     </section>
   );
 };
