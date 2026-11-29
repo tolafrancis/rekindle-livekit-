@@ -1066,6 +1066,17 @@ export const CreateMeetingModal = ({ isOpen, onClose, onSuccess, ministryId, mee
   // participants, and with the default of 50 nearly every new meeting landed
   // in Broadcast. Hosts now pick Broadcast themselves when they want it.
 
+  // The free plan caps meetings at FREE_TIER_MEETING_LIMITS.maxParticipants,
+  // and the input's max stops the browser submitting anything above it. The
+  // default of 50 (or an older meeting saved with more) left the form stuck
+  // until the host lowered the number, so bring it down to the cap here.
+  useEffect(() => {
+    if (!isFreeTier) return;
+    setFormData(f => (f.max_participants > FREE_TIER_MEETING_LIMITS.maxParticipants
+      ? { ...f, max_participants: FREE_TIER_MEETING_LIMITS.maxParticipants }
+      : f));
+  }, [isFreeTier, isOpen, formData.max_participants]);
+
   useEffect(() => {
     const loadAccess = async () => {
       if (!user?.id) return;
