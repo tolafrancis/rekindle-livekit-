@@ -23,3 +23,4 @@
 2026-11-05 remove unused restream defaults card, broadcast history (packages/ministry, #138)
 2026-11-04 Invite Member sends real invite emails
 2026-11-29T16:17:05Z share controls: participants + verse (pop-out), auto-spotlight speaker during share
+2026-11-29 free-plan Create Meeting participants default capped at 15
