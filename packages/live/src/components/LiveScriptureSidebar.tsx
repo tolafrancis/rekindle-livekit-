@@ -3,7 +3,8 @@ import { CardHeader, CardTitle } from '@rekindle/ui/card';
 import { Button } from '@rekindle/ui/button';
 import { Input } from '@rekindle/ui/input';
 import { Switch } from '@rekindle/ui/switch';
-import { BookOpen, X, Loader2, EyeOff, Settings, Pencil, Check } from 'lucide-react';
+import { BookOpen, X, Loader2, EyeOff, Settings, Pencil, Check, Clock, Pin } from 'lucide-react';
+import { useVerseSecondsLeft, formatSecondsLeft, EXTEND_VERSE_SECONDS } from './ScripturePanel';
 import type { ScriptureControlState } from './FloatingTranslationButton';
 
 interface LiveScriptureSidebarProps extends ScriptureControlState {
@@ -28,6 +29,8 @@ export const LiveScriptureSidebar: React.FC<LiveScriptureSidebarProps> = ({
   hiding,
   onHide,
   onEdit,
+  onExtend,
+  canExtend,
   needsApproval,
   canControl,
   isHost,
@@ -43,6 +46,16 @@ export const LiveScriptureSidebar: React.FC<LiveScriptureSidebarProps> = ({
   const [editError, setEditError] = useState<string | null>(null);
   const verseId = onScreenVerse?.id;
   useEffect(() => { setEditing(false); setEditError(null); }, [verseId]);
+  // Keep the verse up longer (2026-11-30): countdown + "+1 min" / "Keep on screen".
+  const secondsLeft = useVerseSecondsLeft(onScreenVerse);
+  const [extending, setExtending] = useState(false);
+  const extend = async (seconds: number) => {
+    setExtending(true);
+    setEditError(null);
+    const err = await onExtend(seconds);
+    setExtending(false);
+    if (err) setEditError(err);
+  };
   const saveEdit = async () => {
     setSaving(true);
     setEditError(null);
@@ -159,6 +172,28 @@ export const LiveScriptureSidebar: React.FC<LiveScriptureSidebarProps> = ({
                 ) : (
                   <p className="mt-1.5 text-sm leading-snug text-white">{onScreenVerse.text}</p>
                 )}
+                {canExtend && !editing && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                    {secondsLeft !== null ? (
+                      <>
+                        <span className="mr-auto inline-flex items-center gap-1 text-gray-400">
+                          <Clock className="h-3.5 w-3.5" /> Hides in {formatSecondsLeft(secondsLeft)}
+                        </span>
+                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={extending} onClick={() => extend(EXTEND_VERSE_SECONDS)}>
+                          +1 min
+                        </Button>
+                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={extending} onClick={() => extend(0)}>
+                          <Pin className="h-3 w-3 mr-1" /> Keep on screen
+                        </Button>
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-gray-400">
+                        <Pin className="h-3.5 w-3.5" /> Stays until hidden
+                      </span>
+                    )}
+                  </div>
+                )}
+                {!editing && editError && <p className="mt-1 text-xs text-destructive">{editError}</p>}
                 {canControl && !editing && (
                   <div className="mt-3 flex gap-2">
                     <Button
