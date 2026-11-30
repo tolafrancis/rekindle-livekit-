@@ -55,7 +55,12 @@ export function useCurrentScripture(sessionId: string | undefined): ScriptureEve
     // INSERT, not even the host's. The realtime event still makes it
     // instant when it arrives; this guarantees it shows within a few
     // seconds when it doesn't. Also re-checks on return to the tab.
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 4000);
+    // Polls in a background tab too (2026-11-30): a presenter sharing
+    // another tab (Canva, slides) has the meeting tab hidden, and with the
+    // old visible-only poll their pop-out never got a verse whenever the
+    // realtime event didn't arrive. A meeting tab plays call audio, so
+    // Chrome doesn't throttle this timer there.
+    const timer = setInterval(poll, 4000);
     const onVisible = () => { if (document.visibilityState === 'visible') poll(); };
     document.addEventListener('visibilitychange', onVisible);
 
