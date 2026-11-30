@@ -115,6 +115,9 @@ export interface ScriptureControlState {
   /** Keeps the on-screen verse up longer: seconds > 0 adds that much time,
    *  0 keeps it until hidden (2026-11-29). Returns an error or null. */
   onExtend: (seconds: number) => Promise<string | null>;
+  /** Host or co-host with a verse on screen: may extend it, whether or not
+   *  their own Live Scripture switch is on (2026-11-30). */
+  canExtend: boolean;
   /** A meeting co-host who isn't a ministry admin: the database won't take
    *  their verses, so Show / Edit / Hide / turning it on send a request to
    *  the host and ministry admins in the meeting instead (2026-11-21). */
@@ -801,14 +804,19 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
     }
     return editScriptureVerse(scriptureSessionId, ministryId, onScreenVerse, text);
   };
+  // Extend works for the host and co-hosts whether or not their own switch
+  // is on (2026-11-30, Tola didn't see the buttons): a host who is watching
+  // a verse put up from another device or by auto-detect can still keep it
+  // up. Uses whichever session the verse is on.
+  const canExtendScripture = !!(isHost && displaySessionId && onScreenVerse);
   const extendVerse = async (seconds: number): Promise<string | null> => {
-    if (!scriptureSessionId || !onScreenVerse) return 'Nothing on screen to extend.';
+    if (!displaySessionId || !onScreenVerse) return 'Nothing on screen to extend.';
     if (canShowVerses === false) {
       sendScriptureRequest({ kind: 'extend', seconds, reference: onScreenVerse.reference ?? undefined });
       toast({ title: 'Asked the host to extend the verse' });
       return null;
     }
-    return extendScriptureVerse(scriptureSessionId, ministryId, onScreenVerse, seconds);
+    return extendScriptureVerse(displaySessionId, ministryId, onScreenVerse, seconds);
   };
 
   useEffect(() => {
@@ -825,6 +833,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
       onHide: hideVerse,
       onEdit: editVerse,
       onExtend: extendVerse,
+      canExtend: canExtendScripture,
       needsApproval: canShowVerses === false,
       canControl: canControlScripture,
       isHost,
@@ -832,7 +841,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
       onOpenSettings: openScriptureSettings,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scriptureOn, scriptureStarting, scriptureManual, scriptureManualError, onScreenVerse, scriptureHiding, isHost, scriptureSessionId, scriptureSettings.auto_detect, scriptureSettings.auto_show, canShowVerses]);
+  }, [scriptureOn, scriptureStarting, scriptureManual, scriptureManualError, onScreenVerse, scriptureHiding, isHost, scriptureSessionId, scriptureSettings.auto_detect, scriptureSettings.auto_show, canShowVerses, displaySessionId]);
 
   // Used to be loaded lazily (host-only, only once "+ Add language" was
   // opened). Now fetched eagerly for everyone on mount — "Ask a question"
@@ -1122,7 +1131,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
                   sessionId={displaySessionId}
                   variant="card"
                   onEdit={canControlScripture ? editVerse : undefined}
-                  onExtend={canControlScripture ? extendVerse : undefined}
+                  onExtend={canExtendScripture ? extendVerse : undefined}
                 />
               </div>
             </div>

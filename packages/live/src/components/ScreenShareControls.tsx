@@ -209,6 +209,8 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
     } catch { /* resize needs a gesture in some browsers; user can drag */ }
   }, [showPeople, popMini, popout, !!verse, verseExpanded]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!popout) setPopMini(false); }, [popout]);
+  // A newly quoted verse opens a minimized pop-out so the presenter sees it.
+  useEffect(() => { if (verse?.id) setPopMini(false); }, [verse?.id]);
 
   if (popout) {
     return createPortal(
