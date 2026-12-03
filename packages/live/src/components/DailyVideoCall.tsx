@@ -783,7 +783,9 @@ const ParticipantVideo: React.FC<{
   /** With `fill`: letterbox (contain) instead of crop (cover). Gallery and
    *  speaker tiles use this so a phone held upright isn't cropped to a chin. */
   contain?: boolean;
-}> = ({ participant, isLarge = false, fill = false, hideOverlay = false, contain = false }) => {
+  /** Small tile (screen-share pop-out): smaller avatar, no name under it. */
+  compact?: boolean;
+}> = ({ participant, isLarge = false, fill = false, hideOverlay = false, contain = false, compact = false }) => {
   const { t } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoAttached, setVideoAttached] = useState(false);
@@ -918,15 +920,15 @@ const ParticipantVideo: React.FC<{
               <img
                 src={participant.avatarUrl}
                 alt=""
-                className="w-16 h-16 mx-auto rounded-full object-cover mb-2 ring-2 ring-white/30"
+                className={`${compact ? 'w-10 h-10' : 'w-16 h-16 mb-2'} mx-auto rounded-full object-cover ring-2 ring-white/30`}
                 onError={() => setAvatarError(true)}
               />
             ) : (
-              <div className="w-16 h-16 mx-auto rounded-full bg-white/20 flex items-center justify-center text-white text-2xl font-bold mb-2">
+              <div className={`${compact ? 'w-10 h-10 text-lg' : 'w-16 h-16 mb-2 text-2xl'} mx-auto rounded-full bg-white/20 flex items-center justify-center text-white font-bold`}>
                 {participant.userName.charAt(0).toUpperCase()}
               </div>
             )}
-            <p className="text-white text-sm">{participant.userName}</p>
+            {!compact && <p className="text-white text-sm">{participant.userName}</p>}
           </div>
         </div>
       )}
@@ -2415,9 +2417,17 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
         userName: p.userName,
         isLocal: p.isLocal,
         hasAudio: p.hasAudio,
+        hasVideo: !!p.hasVideo,
         isSpeaking: p.isSpeaking,
         role: getParticipantRole(p.sessionId),
       }))}
+      // Live video tiles in the pop-out (2026-12-03). Rendered through the
+      // same ParticipantVideo as the meeting page, so LiveKit's attach() and
+      // the avatar fallback (camera off) work the same way.
+      renderVideoTile={(sessionId) => {
+        const p = participants.find((x: any) => x.sessionId === sessionId);
+        return p ? withAttach(<ParticipantVideo participant={p} fill hideOverlay compact />) : null;
+      }}
       raisedHandIds={raisedHands.map((h) => h.sessionId)}
       isModerator={isModerator}
       onMuteParticipant={(id) => muteParticipant(id)}
