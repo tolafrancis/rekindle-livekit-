@@ -95,7 +95,7 @@ interface DailyVideoCallProps {
    *  the parent render its own Raise Hand button — e.g. beside its floating
    *  ReactionButton — instead of it living in the control bar. Fired on mount and
    *  whenever handRaised changes. */
-  onRaiseHandStateChange?: (state: { handRaised: boolean; raiseHand: () => void }) => void;
+  onRaiseHandStateChange?: (state: { handRaised: boolean; raiseHand: () => void; lowerHand: () => void; toggleHand: () => void }) => void;
   /** Virtual-background/effects picker lives inside useDailyRoom (internal to this
    *  component); this lets the parent render its own Background button — e.g.
    *  beside its floating ReactionButton and Raise Hand button — instead of it
@@ -1482,8 +1482,14 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
   // surface them to the parent so it can render its own Raise Hand button (e.g.
   // beside its floating ReactionButton) instead of the control bar.
   useEffect(() => {
-    onRaiseHandStateChange?.({ handRaised, raiseHand });
-  }, [handRaised, raiseHand, onRaiseHandStateChange]);
+    const lowerOwnHand = () => { void lowerHand(); };
+    onRaiseHandStateChange?.({
+      handRaised,
+      raiseHand,
+      lowerHand: lowerOwnHand,
+      toggleHand: () => { if (handRaised) lowerOwnHand(); else void raiseHand(); },
+    });
+  }, [handRaised, raiseHand, lowerHand, onRaiseHandStateChange]);
 
   // Background/effects state lives in useDailyRoom (internal to this component);
   // surface it to the parent so it can render its own Background button (e.g.

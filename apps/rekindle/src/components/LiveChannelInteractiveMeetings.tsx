@@ -208,7 +208,7 @@ const EnhancedVideoCallWrapper = ({
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   // In-call raise-hand, reported by DailyVideoCall so the button can sit beside
   // ReactionButton instead of taking a slot in the control bar.
-  const [callHandRaise, setCallHandRaise] = useState<{ handRaised: boolean; raiseHand: () => void } | null>(null);
+  const [callHandRaise, setCallHandRaise] = useState<{ handRaised: boolean; raiseHand: () => void; lowerHand: () => void; toggleHand: () => void } | null>(null);
   // Same idea for the Background/Effects picker — reported by DailyVideoCall so
   // it can sit beside ReactionButton + Raise Hand instead of the control bar.
   const [callBackground, setCallBackground] = useState<{ videoBackground: string; setVideoBackground: (mode: string) => void; isNative: boolean } | null>(null);
@@ -508,10 +508,10 @@ const EnhancedVideoCallWrapper = ({
             {callHandRaise && (
               <button
                 type="button"
-                onClick={callHandRaise.raiseHand}
-                disabled={callHandRaise.handRaised}
-                title={callHandRaise.handRaised ? t('dailyVideoCall', 'handRaised', 'Hand Raised') : t('dailyVideoCall', 'raiseHand', 'Raise Hand')}
-                aria-label={callHandRaise.handRaised ? t('dailyVideoCall', 'handRaised', 'Hand Raised') : t('dailyVideoCall', 'raiseHand', 'Raise Hand')}
+                onClick={callHandRaise.toggleHand}
+                aria-pressed={callHandRaise.handRaised}
+                title={callHandRaise.handRaised ? t('dailyVideoCall', 'lowerHand', 'Lower Hand') : t('dailyVideoCall', 'raiseHand', 'Raise Hand')}
+                aria-label={callHandRaise.handRaised ? t('dailyVideoCall', 'lowerHand', 'Lower Hand') : t('dailyVideoCall', 'raiseHand', 'Raise Hand')}
                 className={`flex h-11 w-11 items-center justify-center rounded-full shadow-lg backdrop-blur-sm transition-colors ${
                   callHandRaise.handRaised ? 'bg-amber-600 text-white' : 'bg-gray-900/70 text-white hover:bg-gray-800/80'
                 }`}
