@@ -11,6 +11,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
  *  - turns a vertical mouse-wheel / trackpad scroll into a sideways scroll,
  *  - can be dragged with the mouse,
  *  - shows left / right arrow buttons whenever there's more to see.
+ * `contain: inline-size` stops the row's full tile width leaking up as an
+ * intrinsic width: an ancestor flex item without min-w-0 used to widen to fit
+ * every tile, pushing the spotlit tile and control bar off-centre.
  */
 export function ParticipantStrip({
   className = '',
@@ -96,7 +99,7 @@ export function ParticipantStrip({
   const arrow = 'absolute top-1/2 z-20 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white shadow-lg ring-1 ring-white/20 hover:bg-black/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white';
 
   return (
-    <div className={`relative shrink-0 ${className}`}>
+    <div className={`relative w-full min-w-0 max-w-full shrink-0 ${className}`}>
       <div
         ref={ref}
         onPointerDown={onPointerDown}
@@ -105,7 +108,7 @@ export function ParticipantStrip({
         onPointerCancel={endDrag}
         onPointerLeave={() => { if (drag.current) endDrag(); }}
         onClickCapture={onClickCapture}
-        className="flex h-full gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-proximity [touch-action:pan-x] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>*]:snap-start"
+        className="flex h-full w-full gap-2 [contain:inline-size] overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-proximity [touch-action:pan-x] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>*]:snap-start"
       >
         {children}
       </div>

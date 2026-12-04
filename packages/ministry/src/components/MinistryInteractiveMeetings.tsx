@@ -627,7 +627,11 @@ const EnhancedVideoCallWrapper = ({
     // viewport height — otherwise the video renders full-height and object-contain
     // letterboxes it, so the clipped mini-player shows only the black bar (blank).
     <div className={isPiP ? 'h-full w-full flex flex-col lg:flex-row' : 'min-h-[100dvh] h-full flex flex-col lg:flex-row'}>
-      <div className="relative flex-1 min-h-0">
+      {/* min-w-0 (2026-12-04): without it this flex-1 child of a lg:flex-row
+          grew to the participant strip's full width (all tiles side by side),
+          so the stage and control bar centred in a box wider than the screen
+          and appeared pushed to the right. */}
+      <div className="relative flex-1 min-h-0 min-w-0">
       {/* 
         DailyVideoCall Component - SOLE CONTROLLER OF ALL MEDIA
         
