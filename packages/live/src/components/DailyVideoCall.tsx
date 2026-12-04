@@ -14,6 +14,7 @@ import { ParticipantTileMenu, type LayoutActions } from './MeetingLayoutControls
 import { MeetingControlsMenu } from './MeetingControlsMenu';
 import { LiveScriptureSidebar } from './LiveScriptureSidebar';
 import { ScreenShareControls, type ScreenShareControlsHandle } from './ScreenShareControls';
+import { ParticipantStrip } from './ParticipantStrip';
 import { MeetingBackstage, type BackstageReadyState } from './MeetingBackstage';
 import type { ScriptureControlState } from './FloatingTranslationButton';
 import { gridColumns, resolveStage } from '../layout/meetingLayout';
@@ -2698,7 +2699,11 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
         {/* min-h-0 is required: without it this flex-1 child can't shrink below its
             content, so a screen share (h-full video) grew the panel to the shared
             screen's native resolution instead of fitting within the stage. */}
-        <div className="relative w-full flex-1 min-h-0 overflow-hidden bg-gray-800">
+        {/* From `sm` up the caller's secondary controls (speaker, translation,
+            reactions, raise hand…) float just above the control bar, which put
+            them on top of the participant strip (2026-12-04). Reserve that
+            space at the bottom of the stage so nothing sits over the tiles. */}
+        <div className={`relative w-full flex-1 min-h-0 overflow-hidden bg-gray-800 ${showControls && secondaryControls && !isPhone ? 'pb-16' : ''}`}>
         {/* A live screen share takes over the main stage (local or remote), with a
             camera filmstrip beside it so viewers still see the presenter. */}
         {(() => {
@@ -2720,11 +2725,11 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           );
           // The row of audience thumbnails under the main tiles.
           const filmstrip = (withSelf = false) => (cappedThumbnails.visible.length > 0 || (withSelf && selfInline)) && (
-            <div className="flex gap-2 h-20 sm:h-28 shrink-0 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+            <ParticipantStrip className="h-20 sm:h-28">
               {withSelf && selfInline && thumb(localParticipant, 'h-full aspect-video')}
               {cappedThumbnails.visible.map((p: any) => thumb(p, 'h-full aspect-video'))}
               {overflowTile(cappedThumbnails.overflowCount, 'h-full')}
-            </div>
+            </ParticipantStrip>
           );
           // One of the equal big tiles (Dual / Multi / Screen + Dual). The
           // video fills a 16:9 box, so both Dual Speaker tiles are always the
