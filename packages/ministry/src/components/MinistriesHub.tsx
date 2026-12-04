@@ -432,7 +432,7 @@ const MinistriesHub: React.FC<MinistriesHubProps> = ({ activeView: controlledAct
           targetMinistryId = dl.extra || null;
         } else if (dl.type === 'small-group' || dl.type === 'messages') {
           const { data: sg } = await supabase.from('small_groups').select('ministry_id').eq('id', dl.id).maybeSingle();
-          targetMinistryId = sg?.ministry_id || null;
+          targetMinistryId = sg?.ministry_id || (dl.type === 'small-group' ? dl.extra : null) || null;
         }
 
         if (!targetMinistryId) return;

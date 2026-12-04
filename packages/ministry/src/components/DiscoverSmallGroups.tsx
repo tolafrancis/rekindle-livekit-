@@ -43,12 +43,46 @@ export const DiscoverSmallGroups: React.FC<DiscoverSmallGroupsProps> = ({ minist
     loadGroups();
   }, [ministryId]);
 
+  // Arriving from a group's "Share to WhatsApp" link: join the group (or send
+  // the join request) straight away instead of making them tap Join, then open
+  // it. join_small_group_via_link (0435) follows the group's privacy setting.
   useEffect(() => {
-    if (autoOpenGroupId) setSelectedGroupId(autoOpenGroupId);
-  }, [autoOpenGroupId]);
+    if (!autoOpenGroupId || !user?.id) return;
+    let cancelled = false;
+    (async () => {
+      let result = '';
+      try {
+        const { data, error } = await supabase.rpc('join_small_group_via_link', { p_group_id: autoOpenGroupId });
+        if (error) throw error;
+        result = String(data || '');
+      } catch (e: any) {
+        if (!cancelled) toast({ title: t('smallGroupsMember', 'error', 'Error'), description: e.message, variant: 'destructive' });
+      }
+      if (cancelled) return;
+      const visible = await loadGroups();
+      if (cancelled) return;
+      if (result === 'joined') {
+        toast({ title: t('smallGroupsMember', 'joined', 'Joined!'), description: t('smallGroupsMember', 'joinedViaLink', "You're now in this small group.") });
+      } else if (result === 'requested') {
+        toast({ title: t('smallGroupsMember', 'requestSent', 'Request sent'), description: t('smallGroupsMember', 'requestSentViaLink', "Your request to join was sent. A leader will approve it soon.") });
+      } else if (result === 'already_requested') {
+        toast({ title: t('smallGroupsMember', 'requestPending', 'Request pending'), description: t('smallGroupsMember', 'requestStillPending', 'Your request to join is still waiting for a leader.') });
+      } else if (result === 'full') {
+        toast({ title: t('smallGroupsMember', 'groupFull', 'Group is full'), description: t('smallGroupsMember', 'groupFullDesc', 'This group has no space right now. Ask the leader or pick another group.'), variant: 'destructive' });
+      }
+      // Open the group when they can see it (always after joining; a request
+      // to an invite-only group stays on the list, as they can't view it yet).
+      if (result === 'joined' || result === 'already_member' || visible.some((g: any) => g.id === autoOpenGroupId)) {
+        setSelectedGroupId(autoOpenGroupId);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpenGroupId, user?.id]);
 
-  const loadGroups = async () => {
+  const loadGroups = async (): Promise<any[]> => {
     setLoading(true);
+    let list: any[] = [];
     try {
       const { data, error } = await supabase
         .from('small_groups')
@@ -57,7 +91,8 @@ export const DiscoverSmallGroups: React.FC<DiscoverSmallGroupsProps> = ({ minist
         .eq('status', 'active')
         .order('name');
       if (error) throw error;
-      setGroups(data || []);
+      list = data || [];
+      setGroups(list);
 
       if (user?.id) {
         const { data: mine } = await supabase
@@ -74,6 +109,7 @@ export const DiscoverSmallGroups: React.FC<DiscoverSmallGroupsProps> = ({ minist
     } finally {
       setLoading(false);
     }
+    return list;
   };
 
   const filtered = useMemo(() => groups.filter((g) => {

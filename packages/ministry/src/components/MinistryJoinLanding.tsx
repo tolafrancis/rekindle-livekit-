@@ -51,9 +51,9 @@ const MinistryJoinLanding: React.FC = () => {
   // or the "already a member" button), and sessionStorage does that for free.
   // MinistriesHub resolves it to a ministry_id and MinistrySpace opens the
   // specific group once mounted (same pattern as ministry-videos/-prayer).
-  useEffect(() => {
-    if (groupId) setDeepLink({ type: 'small-group', id: groupId });
-  }, [groupId]);
+  // The ministry id rides along in `extra` once known: an invite-only group
+  // isn't readable by a new member, so MinistriesHub can't look it up.
+  // (Effect sits below the `ministry` state.)
 
   // Same for a shared ministry devotional (?devotional=, from the devotional
   // preview's "Join the ministry" choice): it opens once they're in.
@@ -69,6 +69,9 @@ const MinistryJoinLanding: React.FC = () => {
 
   const [stage, setStage] = useState<'loading' | 'error' | 'branding'>('loading');
   const [ministry, setMinistry] = useState<MinistryBranding | null>(null);
+  useEffect(() => {
+    if (groupId) setDeepLink({ type: 'small-group', id: groupId, ...(ministry?.ministry_id ? { extra: ministry.ministry_id } : {}) });
+  }, [groupId, ministry?.ministry_id]);
   useEffect(() => {
     if (dailyDevotionalId && ministry?.ministry_id) {
       setDeepLink({ type: 'ministry-stream-devotional', id: dailyDevotionalId, extra: ministry.ministry_id });

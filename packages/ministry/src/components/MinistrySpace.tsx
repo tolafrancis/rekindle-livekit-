@@ -88,6 +88,7 @@ const MINISTRY_NAV = [
   { id: 'webinars', label: 'Webinars', icon: Radio },
 ] as const;
 import { MinistryManagement } from './MinistryManagement';
+import { FindSmallGroupCard } from './FindSmallGroupCard';
 import { normalizeSettingsSection, type SettingsSectionId } from './ministrySettingsSections';
 import type { TutorialNav } from '@rekindle/features/tutorial/types';
 import { MinistryTutorialProvider, MinistryHelpMenu, MinistryTourCard } from '../tutorials/MinistryTutorials';
@@ -2004,6 +2005,11 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
                 </div>
               );
             })()}
+
+            {/* New members: nudge them into a small group until they've joined or asked to join one */}
+            {moduleOn('smallGroups') && GROUPS.some((g) => g.id === 'groups') && !canManageMinistry && (
+              <FindSmallGroupCard ministryId={ministry.id} userId={user?.id} onOpen={() => setActiveTab('discover-groups')} />
+            )}
 
             {/* Rekindle Guide — the step-by-step tutorial for members and leaders */}
             <button
