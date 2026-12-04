@@ -26,3 +26,8 @@
 2026-11-29 free-plan Create Meeting participants default capped at 15
 2026-11-30 verse reaches presenter's pop-out while on another tab
 2026-12-03 Raise Hand button toggles: participants can lower their own hand (packages/live, packages/ministry)
+2026-12-03 screen-share pop-out video tiles
+2026-12-04 participant strip swipe/scroll + arrows
+2026-12-04 speaker strip top + auto-hide
+2026-12-04 meeting screen polish
+2026-12-04 redeploy after failed prod build of #156

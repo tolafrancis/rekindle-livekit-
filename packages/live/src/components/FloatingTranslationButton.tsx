@@ -431,7 +431,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
   // Default spot (2026-11-21): bottom-center of the meeting, just above the
   // captions. With captions on, the card sits 8px above the captions box
   // (measured, since the box grows and shrinks with the lines in it); with
-  // captions off it takes the captions' own spot, bottom-40 / sm:bottom-44.
+  // captions off it takes the captions' own spot, bottom-28 / sm:bottom-[12.5rem] (raised 2026-12-04 with the taller control bar).
   const scriptureBottom = useStackAbove(captionOverlay.ref, captionMode !== 'off', `${String(overlayRoot?.nodeName)}-${overlaysHidden}`);
 
   // Co-host approval flow (2026-11-21). A meeting co-host gets the Live
@@ -1116,7 +1116,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
           {displaySessionId && (
             <div
               ref={scriptureOverlay.ref}
-              className={`fixed left-1/2 z-[75] w-[94vw] sm:w-[85vw] md:w-[70vw] lg:max-w-3xl px-2 ${scriptureBottom == null ? 'bottom-40 sm:bottom-44' : ''}`}
+              className={`fixed left-1/2 z-[75] w-[94vw] sm:w-[85vw] md:w-[70vw] lg:max-w-3xl px-2 ${scriptureBottom == null ? 'bottom-28 sm:bottom-[12.5rem]' : ''}`}
               style={{ ...scriptureOverlay.style, ...(scriptureBottom != null ? { bottom: scriptureBottom } : {}) }}
             >
               <div
@@ -1140,7 +1140,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
           {captionMode !== 'off' && (
             <div
               ref={captionOverlay.ref}
-              className="fixed bottom-40 sm:bottom-44 left-1/2 z-[75] w-[94vw] sm:w-[85vw] md:w-[70vw] lg:max-w-3xl px-2"
+              className="fixed bottom-28 sm:bottom-[12.5rem] left-1/2 z-[75] w-[94vw] sm:w-[85vw] md:w-[70vw] lg:max-w-3xl px-2"
               style={captionOverlay.style}
             >
               <div

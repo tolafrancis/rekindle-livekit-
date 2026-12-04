@@ -30,10 +30,12 @@ interface CaptionOverlayProps {
 
 const FADE_AFTER_MS = 4_000;
 
+// One step smaller than before (2026-12-04, Tola: captions were too big over
+// the meeting). Large is still there for anyone who wants it.
 const SIZE_CLASS: Record<CaptionSize, string> = {
-  sm: 'text-sm sm:text-base',
-  md: 'text-base sm:text-xl',
-  lg: 'text-xl sm:text-3xl',
+  sm: 'text-xs sm:text-sm',
+  md: 'text-sm sm:text-lg',
+  lg: 'text-lg sm:text-2xl',
 };
 
 const BOX_CLASS: Record<CaptionBackground, string> = {

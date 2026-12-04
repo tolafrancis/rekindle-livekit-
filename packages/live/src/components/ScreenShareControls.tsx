@@ -25,6 +25,10 @@ import { useVerseSecondsLeft, formatSecondsLeft, EXTEND_VERSE_SECONDS } from './
  * on another tab you should still see who's online) and can be collapsed;
  * minimizing hides it. A Live Scripture verse quoted during the share shows
  * in the pop-out too, with Expand to read it large.
+ *
+ * The pop-out also shows live video tiles (2026-12-03, Tola): the host plus
+ * up to 3 others, most recent speakers first, so the presenter can see faces
+ * while on another tab. Minimizing hides them.
  */
 
 export interface ScreenShareControlsParticipant {
@@ -32,6 +36,7 @@ export interface ScreenShareControlsParticipant {
   userName: string;
   isLocal: boolean;
   hasAudio: boolean;
+  hasVideo?: boolean;
   isSpeaking?: boolean;
   role?: string | null;
 }
@@ -59,6 +64,9 @@ export interface ScreenShareControlsProps {
   /** Host: keep the verse on everyone's screen longer (seconds > 0 adds
    *  time, 0 keeps it until hidden). */
   onExtendVerse?: (seconds: number) => Promise<string | null>;
+  /** Render one participant's live video tile (camera, or avatar when the
+   *  camera is off). Pop-out only: the meeting page already shows tiles. */
+  renderVideoTile?: (sessionId: string) => React.ReactNode;
 }
 
 export interface ShareVerse {
@@ -110,6 +118,32 @@ const POPOUT_VERSE_EXTRA = 145;
 const POPOUT_VERSE_EXPANDED_EXTRA = 300;
 const POPOUT_MINI_WIDTH = 300;
 const POPOUT_MINI_HEIGHT = 56;
+/** Host + up to 3 others in a 2-wide grid of 16:9 tiles. */
+const MAX_VIDEO_TILES = 4;
+const VIDEO_ROW_HEIGHT = 92;
+
+/**
+ * Which tiles the pop-out shows: the host first (the meeting host, or you if
+ * nobody is marked host), then whoever spoke most recently, then people with
+ * their camera on, then by name. `lastSpoke` keeps the order steady between
+ * speakers instead of jumping every time someone pauses.
+ */
+function pickVideoTiles(
+  participants: ScreenShareControlsParticipant[],
+  lastSpoke: Map<string, number>,
+): ScreenShareControlsParticipant[] {
+  const hosts = participants.filter((p) => p.role === 'host');
+  const first = hosts.length ? hosts : participants.filter((p) => p.isLocal);
+  const firstIds = new Set(first.map((p) => p.sessionId));
+  const rest = participants
+    .filter((p) => !firstIds.has(p.sessionId))
+    .sort((a, b) =>
+      (lastSpoke.get(b.sessionId) ?? 0) - (lastSpoke.get(a.sessionId) ?? 0)
+      || (b.hasVideo ? 1 : 0) - (a.hasVideo ? 1 : 0)
+      || (a.isLocal ? 1 : 0) - (b.isLocal ? 1 : 0)
+      || a.userName.localeCompare(b.userName));
+  return [...first, ...rest].slice(0, MAX_VIDEO_TILES);
+}
 
 /** Bring the meeting tab to the front. Chrome lets a click inside the
  *  pop-out focus the meeting tab; elsewhere this is a harmless no-op. */
@@ -122,7 +156,14 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
   const [popout, setPopout] = useState<Window | null>(null);
   const [showPeople, setShowPeople] = useState(true);
   const [verseExpanded, setVerseExpanded] = useState(false);
+  const [showVideos, setShowVideos] = useState(true);
   const verse = props.verse?.text ? props.verse : null;
+  // When each participant last spoke, for picking the pop-out's video tiles.
+  const lastSpokeRef = useRef(new Map<string, number>());
+  const now = Date.now();
+  for (const p of props.participants) if (p.isSpeaking) lastSpokeRef.current.set(p.sessionId, now);
+  const videoTiles = props.renderVideoTile ? pickVideoTiles(props.participants, lastSpokeRef.current) : [];
+  const videoRows = Math.ceil(videoTiles.length / 2);
   // A new verse starts compact.
   useEffect(() => { setVerseExpanded(false); }, [verse?.id]);
   const [minimized, setMinimized] = useState(false);
@@ -162,7 +203,7 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
       returnToMeeting();
       closePopout();
     }
-    if (isSharing && !wasSharingRef.current) { setMinimized(false); setShowPeople(true); }
+    if (isSharing && !wasSharingRef.current) { setMinimized(false); setShowPeople(true); setShowVideos(true); }
     wasSharingRef.current = isSharing;
   }, [isSharing, closePopout]);
   useEffect(() => () => { getDocPiP()?.window?.close(); }, []);
@@ -199,15 +240,16 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
     const chromeW = popout.outerWidth - popout.innerWidth;
     const chromeH = popout.outerHeight - popout.innerHeight;
     const verseExtra = !verse ? 0 : verseExpanded ? POPOUT_VERSE_EXPANDED_EXTRA : POPOUT_VERSE_EXTRA;
+    const videoExtra = showVideos && !verseExpanded && videoRows > 0 ? 34 + videoRows * VIDEO_ROW_HEIGHT : 0;
     const maxH = (popout.screen?.availHeight || 900) - 40;
     try {
       popout.resizeTo(
         (popMini ? POPOUT_MINI_WIDTH : POPOUT_WIDTH) + chromeW,
         Math.min(maxH, (popMini ? POPOUT_MINI_HEIGHT
-          : (showPeople && !verseExpanded ? POPOUT_HEIGHT_EXPANDED : POPOUT_HEIGHT_COLLAPSED) + verseExtra) + chromeH),
+          : (showPeople && !verseExpanded ? POPOUT_HEIGHT_EXPANDED : POPOUT_HEIGHT_COLLAPSED) + verseExtra + videoExtra) + chromeH),
       );
     } catch { /* resize needs a gesture in some browsers; user can drag */ }
-  }, [showPeople, popMini, popout, !!verse, verseExpanded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showPeople, popMini, popout, !!verse, verseExpanded, showVideos, videoRows]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!popout) setPopMini(false); }, [popout]);
   // A newly quoted verse opens a minimized pop-out so the presenter sees it.
   useEffect(() => { if (verse?.id) setPopMini(false); }, [verse?.id]);
@@ -234,6 +276,9 @@ export const ScreenShareControls = forwardRef<ScreenShareControlsHandle, ScreenS
             verse={verse}
             verseExpanded={verseExpanded}
             onToggleVerse={() => setVerseExpanded((v) => !v)}
+            videoTiles={videoTiles}
+            showVideos={showVideos}
+            onToggleVideos={() => setShowVideos((v) => !v)}
           />
         )}
       </div>,
@@ -266,6 +311,10 @@ interface PanelProps extends ScreenShareControlsProps {
   dragHandle?: React.ReactNode;
   verseExpanded?: boolean;
   onToggleVerse?: () => void;
+  /** Pop-out only: the participants to show live video for. */
+  videoTiles?: ScreenShareControlsParticipant[];
+  showVideos?: boolean;
+  onToggleVideos?: () => void;
 }
 
 const btn = 'flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors';
@@ -275,6 +324,7 @@ const ControlsPanel: React.FC<PanelProps> = ({
   participants, raisedHandIds, isModerator, onMuteParticipant, waitingRoom, onAdmit,
   showPeople, onTogglePeople, fillHeight, headerExtra, dragHandle,
   verse, verseExpanded, onToggleVerse, onExtendVerse,
+  videoTiles, showVideos, onToggleVideos, renderVideoTile,
 }) => {
   const { t } = useLanguage();
   const hands = new Set(raisedHandIds);
@@ -329,6 +379,40 @@ const ControlsPanel: React.FC<PanelProps> = ({
           {t('dailyVideoCall', 'leave', 'Leave')}
         </button>
       </div>
+
+      {renderVideoTile && videoTiles && videoTiles.length > 0 && !(verse && verseExpanded) && (
+        <section className="shrink-0 border-t border-white/10 px-2 pb-2 pt-1">
+          <button
+            type="button"
+            onClick={onToggleVideos}
+            aria-expanded={!!showVideos}
+            className="flex w-full items-center gap-1 rounded px-1 py-1 text-[11px] font-semibold uppercase tracking-wide text-white/60 hover:text-white"
+          >
+            <Video className="h-3.5 w-3.5" />
+            <span className="flex-1 text-left">{t('dailyVideoCall', 'popoutVideos', 'Videos')}</span>
+            {showVideos ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          {showVideos && (
+            <div className="grid grid-cols-2 gap-1.5">
+              {videoTiles.map((p) => (
+                <div
+                  key={p.sessionId}
+                  className={`relative aspect-video overflow-hidden rounded-md bg-gray-800 ${p.isSpeaking ? 'ring-2 ring-green-400' : 'ring-1 ring-white/10'} ${videoTiles.length === 1 ? 'col-span-2' : ''}`}
+                >
+                  {renderVideoTile(p.sessionId)}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/80 to-transparent px-1.5 pb-0.5 pt-3">
+                    <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-white">
+                      {p.userName}{p.isLocal ? ` (${t('dailyVideoCall', 'you', 'You')})` : ''}
+                    </span>
+                    {p.role === 'host' && <span className="rounded bg-amber-500/80 px-1 text-[9px]">{t('dailyVideoCall', 'host', 'Host')}</span>}
+                    {p.hasAudio ? <Mic className="h-3 w-3 shrink-0 text-green-400" /> : <MicOff className="h-3 w-3 shrink-0 text-red-400" />}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {verse && (
         <VerseBox verse={verse} expanded={!!verseExpanded} onToggle={onToggleVerse} fillHeight={fillHeight} onExtend={onExtendVerse} />
