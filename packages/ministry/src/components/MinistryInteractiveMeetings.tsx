@@ -720,6 +720,8 @@ const EnhancedVideoCallWrapper = ({
       {!isPiP && <MeetingReactionsLayer reactions={reactions} />}
       {!isPiP && captions.enabled && (
         <CaptionOverlay
+          // Just above the control bar (2026-12-04).
+          bottomOffsetClassName="bottom-28 sm:bottom-[12.5rem]"
           lines={captions.lines}
           size={captions.size}
           placeholder={

@@ -23,7 +23,7 @@ import {
   Monitor, MonitorOff, Users, Clock, Loader2, AlertCircle,
   Maximize2, Minimize2, Settings, VolumeX, Volume2, CheckCircle2,
   XCircle, HelpCircle, X, MessageSquare, Hand, Circle, Square, Pin, Sparkles, Shield, PictureInPicture2, WifiOff,
-  LogOut, BookOpen, MoreHorizontal, ChevronDown, ChevronUp,
+  LogOut, BookOpen, MoreHorizontal, ChevronDown, ChevronUp, LayoutGrid,
 } from 'lucide-react';
 import { supabase } from '@rekindle/supabase';
 import { useLanguage } from '@rekindle/features/LanguageContext';
@@ -929,7 +929,9 @@ const ParticipantVideo: React.FC<{
                 {participant.userName.charAt(0).toUpperCase()}
               </div>
             )}
-            {!compact && <p className="text-white text-sm">{participant.userName}</p>}
+            {/* Only when there's no bottom name label: showing both stacked two
+                copies of the name on short filmstrip tiles (2026-12-04). */}
+            {!compact && hideOverlay && <p className="text-white text-sm">{participant.userName}</p>}
           </div>
         </div>
       )}
@@ -2095,19 +2097,30 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
     return recentSpeakers.find((id) => remoteIds.has(id)) ?? null;
   }, [participants, getParticipantRole, recentSpeakers]);
 
+  // This viewer's own Speaker / Gallery choice (2026-12-04). 'host' follows
+  // the host's shared layout; the others only change what THIS person sees
+  // (never the recording or anyone else). A screen share still takes the stage.
+  const [viewMode, setViewMode] = useState<'host' | 'speaker' | 'gallery'>('host');
+  const viewState = useMemo(() => {
+    if (viewMode === 'gallery') return { ...layoutState, layoutMode: 'gallery' as const, spotlightParticipants: [] };
+    if (viewMode === 'speaker' && (layoutState.layoutMode === 'gallery' || layoutState.layoutMode === 'webinar')) {
+      return { ...layoutState, layoutMode: 'speaker' as const };
+    }
+    return layoutState;
+  }, [viewMode, layoutState]);
   const stage = useMemo(() => resolveStage({
-    state: layoutState,
+    state: viewState,
     participants: participants.map((p: any) => ({
       sessionId: p.sessionId,
       isLocal: p.isLocal,
       isSpeaking: p.isSpeaking,
       hasScreenShare: !!screenSharer && p.sessionId === screenSharer.sessionId,
     })),
-    pinnedId: pinnedParticipantId,
+    pinnedId: viewMode === 'gallery' ? null : pinnedParticipantId,
     activeSpeakerId: autoSpeakerId,
     recentSpeakers,
     defaultFeaturedId: stageFallbackId,
-  }), [layoutState, participants, screenSharer, pinnedParticipantId, autoSpeakerId, recentSpeakers, stageFallbackId]);
+  }), [viewState, viewMode, participants, screenSharer, pinnedParticipantId, autoSpeakerId, recentSpeakers, stageFallbackId]);
   const mainParticipants = useMemo(
     () => stage.main.map((id) => participantsById.get(id)).filter(Boolean) as any[],
     [stage, participantsById],
@@ -2718,11 +2731,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
         {/* min-h-0 is required: without it this flex-1 child can't shrink below its
             content, so a screen share (h-full video) grew the panel to the shared
             screen's native resolution instead of fitting within the stage. */}
-        {/* From `sm` up the caller's secondary controls (speaker, translation,
-            reactions, raise hand…) float just above the control bar, which put
-            them on top of the participant strip (2026-12-04). Reserve that
-            space at the bottom of the stage so nothing sits over the tiles. */}
-        <div className={`relative w-full flex-1 min-h-0 overflow-hidden bg-gray-800 ${showControls && secondaryControls && !isPhone ? 'pb-16' : ''}`}>
+        <div className="relative w-full flex-1 min-h-0 overflow-hidden bg-gray-800">
         {/* A live screen share takes over the main stage (local or remote), with a
             camera filmstrip beside it so viewers still see the presenter. */}
         {(() => {
@@ -2882,46 +2891,15 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                       (2026-09-22) predates tiles rendering through LiveKit's
                       attach(); adaptiveStream now sizes the layer to the
                       rendered element itself. */}
-                  <div className={fitBox}>
+                  {/* Fills the whole stage (2026-12-04): the old 16:9 box left a
+                      portrait phone camera as a small box with big empty sides.
+                      The video is still letterboxed (contain), never cropped.
+                      One small Spotlight / Pinned chip + the ... menu (which has
+                      Remove from spotlight / Unpin) replace the two big badges. */}
+                  <div className="relative h-full w-full">
                     <ParticipantVideo key={featuredParticipant.sessionId} participant={featuredParticipant} fill contain />
-                    {/* Spotlight (host, global) vs pin (this viewer). Nothing for
-                        an automatic active speaker. Below the top status bar. */}
-                    {stage.reason !== 'active' && stage.reason !== 'none' && (
-                      <div className="absolute top-2 left-2 z-10">
-                        {stage.reason === 'spotlight' ? (
-                          <span className="flex items-center gap-1 text-xs font-medium bg-amber-500 text-white px-2 py-1 rounded-md shadow">
-                            <Sparkles className="h-3 w-3" /> {t('dailyVideoCall', 'spotlight', 'Spotlight')}
-                          </span>
-                        ) : (
-                          <span className="flex items-center gap-1 text-xs font-medium bg-purple-600 text-white px-2 py-1 rounded-md shadow">
-                            <Pin className="h-3 w-3" /> {t('dailyVideoCall', 'pinned', 'Pinned')}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {/* Anyone can unpin their own pin; only a host or co-host
-                        can remove a spotlight. */}
-                    {stage.reason === 'pin' ? (
-                      <div className="absolute top-2 right-2 z-10">
-                        <button
-                          onClick={() => pinParticipant(null)}
-                          className="flex items-center gap-1 text-xs bg-purple-600 hover:bg-purple-700 text-white px-2 py-1 rounded-md shadow"
-                        >
-                          <Pin className="h-3 w-3" /> {t('dailyVideoCall', 'unpin', 'Unpin')}
-                        </button>
-                      </div>
-                    ) : stage.reason === 'spotlight' && isModerator ? (
-                      <div className="absolute top-2 right-2 z-10">
-                        <button
-                          onClick={() => removeFromSpotlight(featuredParticipant.sessionId)}
-                          className="flex items-center gap-1 text-xs bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded-md shadow"
-                        >
-                          <Sparkles className="h-3 w-3" /> {t('dailyVideoCall', 'removeSpotlight', 'Remove spotlight')}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="absolute top-2 right-2 z-10">{renderTileControls(featuredParticipant)}</div>
-                    )}
+                    {renderTileControls(featuredParticipant)}
+                    {renderQualityBadge(featuredParticipant)}
                   </div>
                 </div>
                 {/* Participant strip overlays the top of the stage (not the
@@ -3144,6 +3122,26 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
               )}
             </div>
             <div className="flex items-center gap-3">
+              {/* Labelled Speaker / Gallery switch for this viewer (2026-12-04). */}
+              {layoutState.layoutMode !== 'webinar' && stage.kind !== 'screen' && remoteParticipants.length > 0 && (
+                <div role="group" aria-label={t('dailyVideoCall', 'view', 'View')} className="hidden sm:flex items-center rounded-full bg-black/40 p-0.5 text-xs font-medium ring-1 ring-white/15">
+                  {(['speaker', 'gallery'] as const).map((m) => {
+                    const on = m === 'gallery' ? stage.kind === 'gallery' : stage.kind !== 'gallery';
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setViewMode(m)}
+                        className={`flex items-center gap-1 rounded-full px-3 py-1 transition-colors ${on ? 'bg-white text-gray-900' : 'text-white/80 hover:text-white'}`}
+                      >
+                        {m === 'speaker' ? <Maximize2 className="h-3 w-3" /> : <LayoutGrid className="h-3 w-3" />}
+                        {m === 'speaker' ? t('dailyVideoCall', 'speakerView', 'Speaker') : t('dailyVideoCall', 'galleryView', 'Gallery')}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="flex items-center gap-2 text-white">
                 <Users className="h-4 w-4" />
                 <span>{participantCount}</span>
@@ -3242,7 +3240,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
         </div>
       )}
       {showControls && (
-        <div className="relative bg-gray-900 border-t border-gray-800 px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6">
+        <div className={`relative bg-gray-900 border-t border-gray-800 px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 ${secondaryControls && !isPhone ? 'sm:pt-[4.25rem]' : ''}`}>
           <div className={`flex items-start sm:items-center justify-center ${'gap-2 px-1'} sm:gap-6 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]`}>
             {/* Mic toggle - controlled by Daily SDK via useDailyRoom */}
             <button
@@ -3353,7 +3351,9 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                 so the caller's stateful controls — e.g. the translation picker —
                 never remount when the window crosses the breakpoint.
                 Absolutely positioned against the bar wrapper, so it neither
-                takes a slot in this row nor gets clipped by its overflow. */}
+                takes a slot in this row nor gets clipped by its overflow. From `sm` up
+                it is a row along the TOP of the control bar (2026-12-04), not
+                floating over the video where it covered participant tiles. */}
             <div
               id={moreTrayId}
               role="group"
@@ -3363,7 +3363,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                 ? (moreOpen
                     ? 'absolute inset-x-2 bottom-full z-40 mb-2 flex flex-wrap items-start justify-center gap-3 rounded-2xl bg-gray-900/95 p-3 shadow-2xl backdrop-blur-sm'
                     : 'hidden')
-                : 'absolute bottom-full left-1/2 z-40 mb-3 flex -translate-x-1/2 items-center gap-2'}
+                : 'absolute top-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2'}
             >
               {isPhone && (
                 <>
