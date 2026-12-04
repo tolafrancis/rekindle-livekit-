@@ -16,8 +16,13 @@ import { useLanguage } from '@rekindle/features/LanguageContext';
 import {
   Heart, Plus, Edit, Trash2, Search, Loader2, Music, Globe, Lock, Tag, Eye,
   Download, BookOpen, Copy, X, Folder, FolderPlus, Filter, Calendar,
-  TrendingUp, Users, PlayCircle, List
+  TrendingUp, Users, PlayCircle, List, Building2, Layers
 } from 'lucide-react';
+import {
+  getPrayerLibrarySource,
+  setMinistryFeatureSource,
+  type FeatureContentSource,
+} from '@rekindle/features/contentSource';
 import { ImageUpload } from './ImageUpload';
 import { confirmAction } from '@rekindle/ui/confirm-dialog';
 
@@ -104,6 +109,10 @@ export const MinistryPrayerLibraryManager: React.FC<MinistryPrayerLibraryManager
   const [saving, setSaving] = useState(false);
   const [loadingScripture, setLoadingScripture] = useState(false);
   const [tagInput, setTagInput] = useState('');
+  // What members see on the ministry Prayer tab: ReKindle's library, our own, or both.
+  const [ministrySettings, setMinistrySettings] = useState<Record<string, any> | null>(null);
+  const [sourceSaving, setSourceSaving] = useState(false);
+  const [sourceOverride, setSourceOverride] = useState<FeatureContentSource | null>(null);
 
   const [formData, setFormData] = useState({
     title: '',
@@ -134,7 +143,39 @@ export const MinistryPrayerLibraryManager: React.FC<MinistryPrayerLibraryManager
   useEffect(() => {
     loadPrayers();
     loadCampaigns();
+    setSourceOverride(null);
+    supabase.from('ministry_groups').select('settings').eq('id', ministryId).maybeSingle()
+      .then(({ data }) => setMinistrySettings((data?.settings as Record<string, any>) ?? {}), () => setMinistrySettings({}));
   }, [ministryId]);
+
+  const prayerSource: FeatureContentSource =
+    sourceOverride ?? getPrayerLibrarySource(ministrySettings, prayers.length > 0);
+
+  const changePrayerSource = async (next: FeatureContentSource) => {
+    if (next === prayerSource || sourceSaving) return;
+    const prev = prayerSource;
+    setSourceOverride(next);
+    setSourceSaving(true);
+    try {
+      await setMinistryFeatureSource(ministryId, 'prayer_library', next);
+      const { data } = await supabase.from('ministry_groups').select('settings').eq('id', ministryId).maybeSingle();
+      const saved = (data?.settings as any)?.content_sources?.prayer_library;
+      if (saved !== next) throw new Error('not saved');
+      setMinistrySettings((data?.settings as Record<string, any>) ?? {});
+      toast({ title: t('ministryPrayerLibraryManager', 'sourceSaved', 'Prayer tab updated') });
+    } catch {
+      setSourceOverride(prev);
+      toast({ title: t('ministryPrayerLibraryManager', 'error', 'Error'), description: t('ministryPrayerLibraryManager', 'sourceSaveFailed', 'Could not change the prayer source. Only ministry admins can change it.'), variant: 'destructive' });
+    } finally {
+      setSourceSaving(false);
+    }
+  };
+
+  const SOURCE_OPTIONS: { value: FeatureContentSource; label: string; hint: string; icon: typeof Globe }[] = [
+    { value: 'rekindle', label: t('ministryPrayerLibraryManager', 'sourceRekindle', 'ReKindle content'), hint: t('ministryPrayerLibraryManager', 'sourceRekindleHint', "Use ReKindle's prayer library"), icon: Globe },
+    { value: 'own', label: t('ministryPrayerLibraryManager', 'sourceOwn', 'Our own'), hint: t('ministryPrayerLibraryManager', 'sourceOwnHint', 'Only the prayers you add below'), icon: Building2 },
+    { value: 'both', label: t('ministryPrayerLibraryManager', 'sourceBoth', 'Both'), hint: t('ministryPrayerLibraryManager', 'sourceBothHint', 'Your prayers first, then ReKindle\'s library'), icon: Layers },
+  ];
 
   const loadPrayers = async () => {
     try {
@@ -466,6 +507,37 @@ export const MinistryPrayerLibraryManager: React.FC<MinistryPrayerLibraryManager
 
   return (
     <div className="space-y-6">
+      {/* Prayer tab source picker */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">{t('ministryPrayerLibraryManager', 'sourceTitle', 'What members see on your Prayer tab')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label={t('ministryPrayerLibraryManager', 'sourceTitle', 'What members see on your Prayer tab')}>
+            {SOURCE_OPTIONS.map(({ value, label, hint, icon: Icon }) => {
+              const active = prayerSource === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={sourceSaving}
+                  onClick={() => changePrayerSource(value)}
+                  className={`flex items-start gap-2 rounded-lg border p-3 text-left transition-colors ${active ? 'border-purple-600 bg-purple-50' : 'border-gray-200 hover:bg-gray-50'} disabled:opacity-60`}
+                >
+                  <Icon className={`h-4 w-4 mt-0.5 ${active ? 'text-purple-700' : 'text-gray-500'}`} />
+                  <span>
+                    <span className="block text-sm font-medium">{label}</span>
+                    <span className="block text-xs text-gray-500">{hint}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Header with Actions */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">

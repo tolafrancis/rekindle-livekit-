@@ -174,6 +174,8 @@ export async function setMinistryContentMode(ministryId: string, mode: ContentMo
 // =============================================================================
 
 export type FeatureContentSource = 'rekindle' | 'own' | 'both';
+/** Features whose source a leader picks (settings.content_sources[feature]). */
+export type SourcedFeature = 'declarations' | 'affirmations' | 'prayer_library';
 const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
 
 /** Apply a per-feature source to a `ministry_id`-column query. */
@@ -205,17 +207,32 @@ export async function fetchFeatureContent(
 /** Read a feature's source from a ministry's settings JSON (defaults to 'rekindle'). */
 export function getFeatureSource(
   settings: Record<string, any> | null | undefined,
-  feature: 'declarations' | 'affirmations',
+  feature: SourcedFeature,
 ): FeatureContentSource {
   const cs = settings && typeof settings === 'object' ? settings.content_sources : undefined;
   const v = cs && typeof cs === 'object' ? cs[feature] : undefined;
   return v === 'own' || v === 'both' || v === 'rekindle' ? v : 'rekindle';
 }
 
+/**
+ * The ministry Prayer tab's source. Unset → ReKindle's library, except that a
+ * ministry that already has its own prayers keeps seeing them ('both'), so the
+ * new default never hides content a leader added before the picker existed.
+ */
+export function getPrayerLibrarySource(
+  settings: Record<string, any> | null | undefined,
+  hasOwnPrayers: boolean,
+): FeatureContentSource {
+  const cs = settings && typeof settings === 'object' ? settings.content_sources : undefined;
+  const v = cs && typeof cs === 'object' ? cs.prayer_library : undefined;
+  if (v === 'own' || v === 'both' || v === 'rekindle') return v;
+  return hasOwnPrayers ? 'both' : 'rekindle';
+}
+
 /** Persist a feature's source to ministry_groups.settings.content_sources[feature]. */
 export async function setMinistryFeatureSource(
   ministryId: string,
-  feature: 'declarations' | 'affirmations',
+  feature: SourcedFeature,
   source: FeatureContentSource,
 ): Promise<void> {
   const { data } = await supabase
