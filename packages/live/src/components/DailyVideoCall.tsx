@@ -23,7 +23,7 @@ import {
   Monitor, MonitorOff, Users, Clock, Loader2, AlertCircle,
   Maximize2, Minimize2, Settings, VolumeX, Volume2, CheckCircle2,
   XCircle, HelpCircle, X, MessageSquare, Hand, Circle, Square, Pin, Sparkles, Shield, PictureInPicture2, WifiOff,
-  LogOut, BookOpen, MoreHorizontal,
+  LogOut, BookOpen, MoreHorizontal, ChevronDown, ChevronUp,
 } from 'lucide-react';
 import { supabase } from '@rekindle/supabase';
 import { useLanguage } from '@rekindle/features/LanguageContext';
@@ -1162,6 +1162,25 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
     mql.addEventListener?.('change', onChange);
     return () => mql.removeEventListener?.('change', onChange);
   }, []);
+  // Speaker view's participant strip (2026-12-04, Tola): it sits at the TOP of
+  // the stage so it never covers captions or the Live Scripture verse, and it
+  // hides itself after a few idle seconds. Any mouse movement / tap on the stage
+  // brings it back; the "Participants" button pins it open (or hides it again).
+  const [stripPinned, setStripPinned] = useState(false);
+  const [stripAwake, setStripAwake] = useState(true);
+  const stripHoverRef = useRef(false);
+  const stripTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wakeStrip = useCallback(() => {
+    setStripAwake(true);
+    if (stripTimerRef.current) clearTimeout(stripTimerRef.current);
+    stripTimerRef.current = setTimeout(() => {
+      if (!stripHoverRef.current) setStripAwake(false);
+    }, 4000);
+  }, []);
+  useEffect(() => {
+    wakeStrip();
+    return () => { if (stripTimerRef.current) clearTimeout(stripTimerRef.current); };
+  }, [wakeStrip]);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreTrayId = React.useId();
   useEffect(() => { if (!isPhone) setMoreOpen(false); }, [isPhone]);
@@ -2850,8 +2869,14 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
 
           // Speaker: one featured tile, the rest in a filmstrip.
           if (stage.kind === 'speaker' && featuredParticipant) {
+            const stripShown = stripPinned || stripAwake;
+            const thumbCount = cappedThumbnails.visible.length + cappedThumbnails.overflowCount;
             return (
-              <div className="flex flex-col h-full gap-2 p-1 sm:p-2 pt-12 sm:pt-16">
+              <div
+                className="relative flex flex-col h-full gap-2 p-1 sm:p-2 pt-12 sm:pt-16"
+                onPointerMove={(e) => { if (e.pointerType === 'mouse') wakeStrip(); }}
+                onPointerDown={wakeStrip}
+              >
                 <div className={`relative flex-1 ${fitCell}`}>
                   {/* Fills the stage at 16:9 (2026-11-08). The old max-w-3xl cap
                       (2026-09-22) predates tiles rendering through LiveKit's
@@ -2899,7 +2924,42 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                     )}
                   </div>
                 </div>
-                {filmstrip()}
+                {/* Participant strip overlays the top of the stage (not the
+                    bottom, where captions and the scripture verse sit) and
+                    fades out when idle unless pinned. */}
+                {thumbCount > 0 && (
+                  <>
+                    <div
+                      className={`absolute inset-x-1 sm:inset-x-2 top-12 sm:top-16 z-30 transition-all duration-300 ${stripShown ? 'opacity-100 translate-y-0' : 'pointer-events-none -translate-y-2 opacity-0'}`}
+                      onMouseEnter={() => { stripHoverRef.current = true; setStripAwake(true); }}
+                      onMouseLeave={() => { stripHoverRef.current = false; wakeStrip(); }}
+                      aria-hidden={!stripShown}
+                    >
+                      <div className="rounded-xl bg-black/50 p-1 backdrop-blur-sm">
+                        {filmstrip()}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (stripShown && stripPinned) { setStripPinned(false); setStripAwake(false); }
+                        else if (stripShown) setStripPinned(true);
+                        else { setStripPinned(true); setStripAwake(true); }
+                      }}
+                      aria-pressed={stripPinned}
+                      title={stripPinned ? t('dailyVideoCall', 'hideParticipants', 'Hide participants') : t('dailyVideoCall', 'keepParticipantsOpen', 'Keep participants open')}
+                      className={`absolute left-1/2 z-30 -translate-x-1/2 flex items-center gap-1 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white shadow ring-1 ring-white/15 backdrop-blur-sm transition-all duration-300 hover:bg-black/80 ${stripShown ? 'top-[8.75rem] sm:top-[11.75rem]' : 'top-12 sm:top-16'}`}
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      {stripPinned
+                        ? <>{t('dailyVideoCall', 'hide', 'Hide')} <ChevronUp className="h-3.5 w-3.5" /></>
+                        : stripShown
+                          ? <>{t('dailyVideoCall', 'keepOpen', 'Keep open')} <ChevronDown className="h-3.5 w-3.5" /></>
+                          : <>{thumbCount} <ChevronDown className="h-3.5 w-3.5" /></>}
+                    </button>
+                  </>
+                )}
               </div>
             );
           }
