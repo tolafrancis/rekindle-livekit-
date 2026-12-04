@@ -34,3 +34,8 @@ supabase/.temp
 *.code-workspace
 FETCH_HEAD
 FETCH_HEAD
+
+# Secrets: LiveKit infra env file and Android signing keystores
+livekit/env
+*.keystore
+*.jks
