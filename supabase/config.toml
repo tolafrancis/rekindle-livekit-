@@ -458,3 +458,9 @@ enabled = true
 # Ministry admins (is_ministry_admin) or platform staff only, checked inside
 # the function. Reads files for the bulk import preview; writes nothing.
 verify_jwt = true
+
+[functions.parse-prayer-import]
+enabled = true
+# Ministry admins (is_ministry_admin) or platform staff only, checked inside
+# the function. Reads files for the bulk prayer import preview; writes nothing.
+verify_jwt = true
