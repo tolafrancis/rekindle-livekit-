@@ -135,7 +135,7 @@ export const MusicSelector: React.FC<MusicSelectorProps> = ({
               if (isPlaying) {
                 audioRef.current.pause();
               } else {
-                audioRef.current.play();
+                audioRef.current.play().catch(() => {});
               }
             }
           }
@@ -254,7 +254,7 @@ export const MusicSelector: React.FC<MusicSelectorProps> = ({
                 if (isPlaying) {
                   audioRef.current.pause();
                 } else {
-                  audioRef.current.play();
+                  audioRef.current.play().catch(() => {});
                 }
               }
             }}

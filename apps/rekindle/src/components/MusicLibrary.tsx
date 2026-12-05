@@ -190,7 +190,7 @@ export function MusicLibrary({
         audioRef.current?.pause();
         setPlaying(false);
       } else {
-        audioRef.current?.play();
+        audioRef.current?.play().catch(() => setPlaying(false));
         setPlaying(true);
       }
     } else {

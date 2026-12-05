@@ -30,6 +30,14 @@ export function initSentry({ dsn, appName }: InitSentryOptions) {
       // video element mid-play(). Nothing failed for the user, so don't
       // report it. AbortErrors our own code catches and reports still arrive.
       if (ex?.type === 'AbortError' && ex.mechanism?.handled === false) return null;
+      // An UNHANDLED NotAllowedError ("The request is not allowed by the user
+      // agent or the platform in the current context, possibly because the
+      // user denied permission.", Safari/iOS wording) is the browser refusing
+      // an autoplay play(), clipboard write, share sheet, wake lock or
+      // fullscreen request that wasn't tied to a tap, often from inside a
+      // third-party library (LiveKit/HLS media elements). Nothing broke; the
+      // user just taps again. Ones our own code catches still arrive.
+      if (ex?.type === 'NotAllowedError' && ex.mechanism?.handled === false) return null;
       return event;
     },
   });
