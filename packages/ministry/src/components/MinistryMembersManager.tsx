@@ -28,6 +28,7 @@ import {
   Share2, Target, PieChart, LineChart, Upload, FileText, AlertCircle,
   CheckCircle2, XCircle, FileDown, Radio, Smartphone
 } from 'lucide-react';
+import { AddToSmallGroupDialog, type SmallGroupOption } from './AddToSmallGroupDialog';
 import {
   AreaChart, Area, BarChart, Bar, PieChart as RechartsPieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
@@ -426,10 +427,41 @@ export const MinistryMembersManager: React.FC<MinistryMembersManagerProps> = ({
     }
   };
 
+  // ---- Small groups: which group(s) each member is in, + "Add to small group"
+  const [smallGroups, setSmallGroups] = useState<SmallGroupOption[]>([]);
+  const [groupsByUser, setGroupsByUser] = useState<Record<string, string[]>>({});
+  const [addToGroupPeople, setAddToGroupPeople] = useState<{ user_id: string; name: string }[] | null>(null);
+  const loadSmallGroups = async () => {
+    const { data: groups } = await supabase
+      .from('small_groups')
+      .select('id, name, member_count, max_members')
+      .eq('ministry_id', ministryId)
+      .eq('status', 'active')
+      .order('name');
+    const list = (groups as SmallGroupOption[]) || [];
+    setSmallGroups(list);
+    if (list.length === 0) { setGroupsByUser({}); return; }
+    const { data: rows } = await supabase
+      .from('small_group_members')
+      .select('group_id, user_id')
+      .eq('ministry_id', ministryId)
+      .eq('status', 'active');
+    const nameById = new Map(list.map((g) => [g.id, g.name]));
+    const map: Record<string, string[]> = {};
+    (rows || []).forEach((r: any) => {
+      const n = nameById.get(r.group_id);
+      if (n) (map[r.user_id] ||= []).push(n);
+    });
+    setGroupsByUser(map);
+  };
+  // Only people with an app account can be in a small group.
+  const canJoinSmallGroup = (m: Member) => !m.is_registrant || !!m.has_account;
+
   useEffect(() => {
     loadMembers();
     loadRoles();
     loadAnalytics();
+    loadSmallGroups();
     // Owner/leader for permission checks (canonical table is ministry_groups)
     supabase
       .from('ministry_groups')
@@ -1213,7 +1245,10 @@ export const MinistryMembersManager: React.FC<MinistryMembersManagerProps> = ({
       member.user_email?.toLowerCase().includes(searchLower) ||
       member.user_phone?.includes(searchTerm);
     
-    const matchesRole = roleFilter === 'all' || member.role === roleFilter;
+    const matchesRole = roleFilter === 'all'
+      || (roleFilter === '__no_small_group'
+        ? canJoinSmallGroup(member) && !(groupsByUser[member.user_id]?.length)
+        : member.role === roleFilter);
     
     return matchesSearch && matchesRole;
   });
@@ -1382,6 +1417,9 @@ export const MinistryMembersManager: React.FC<MinistryMembersManagerProps> = ({
                     {role.label}
                   </SelectItem>
                 ))}
+                {smallGroups.length > 0 && (
+                  <SelectItem value="__no_small_group">{t('ministryMembersManager', 'notInSmallGroup', 'Not in a small group')}</SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -1394,6 +1432,26 @@ export const MinistryMembersManager: React.FC<MinistryMembersManagerProps> = ({
           <AlertDescription className="flex items-center justify-between">
             <span>{t('ministryMembersManager', 'membersSelected', '{count} member(s) selected').replace('{count}', String(selectedMembers.length))}</span>
             <div className="flex gap-2">
+              {smallGroups.length > 0 && (
+                <Button
+                  onClick={() => {
+                    const people = members
+                      .filter((m) => selectedMembers.includes(m.id) && canJoinSmallGroup(m))
+                      .map((m) => ({ user_id: m.user_id, name: m.user_full_name || t('ministryMembersManager', 'member', 'Member') }));
+                    if (people.length === 0) {
+                      toast({ title: t('ministryMembersManager', 'noneCanJoinGroup', 'None of the selected people have a Rekindle account yet, so they can\'t be added to a small group.') });
+                      return;
+                    }
+                    setAddToGroupPeople(people);
+                  }}
+                  size="sm"
+                  variant="outline"
+                  className="gap-2"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  {t('ministryMembersManager', 'addToSmallGroup', 'Add to small group')}
+                </Button>
+              )}
               {canBroadcast && (
                 <Button
                   onClick={() => setShowBroadcastModal(true)}
@@ -1505,6 +1563,19 @@ export const MinistryMembersManager: React.FC<MinistryMembersManagerProps> = ({
                         {t('ministryMembersManager', 'checkInsLabel', 'Check-ins:')} {member.checkins ?? 0}
                       </span>
                     </div>
+                    {smallGroups.length > 0 && canJoinSmallGroup(member) && (
+                      <div className="flex flex-wrap items-center gap-1 mt-1">
+                        {(groupsByUser[member.user_id] || []).length > 0 ? (
+                          (groupsByUser[member.user_id] || []).map((g) => (
+                            <Badge key={g} className="bg-cyan-50 text-cyan-800 border-cyan-200 text-xs gap-1">
+                              <Users className="h-3 w-3" />{g}
+                            </Badge>
+                          ))
+                        ) : (
+                          <span className="text-xs text-gray-400">{t('ministryMembersManager', 'noSmallGroupYet', 'Not in a small group yet')}</span>
+                        )}
+                      </div>
+                    )}
                     {(member.membership_status || member.city || member.country || member.consent_gift_aid) && (
                       <div className="flex items-center gap-3 text-xs text-gray-500 mt-1">
                         {member.membership_status && (
@@ -1523,6 +1594,18 @@ export const MinistryMembersManager: React.FC<MinistryMembersManagerProps> = ({
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  {smallGroups.length > 0 && canJoinSmallGroup(member) && (
+                    <Button
+                      aria-label={t('ministryMembersManager', 'addToSmallGroup', 'Add to small group')}
+                      title={t('ministryMembersManager', 'addToSmallGroup', 'Add to small group')}
+                      onClick={() => setAddToGroupPeople([{ user_id: member.user_id, name: member.user_full_name || t('ministryMembersManager', 'member', 'Member') }])}
+                      variant="ghost"
+                      size="sm"
+                      className="text-gray-400 hover:text-cyan-600"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                    </Button>
+                  )}
                   {!member.is_leader && (
                     <Button aria-label={member.inbox_access ? t('ministryMembersManager', 'revokeInboxAccess', 'Revoke inbox access') : t('ministryMembersManager', 'grantInboxAccess', 'Grant inbox access')}
                       onClick={async () => {
@@ -1578,6 +1661,14 @@ export const MinistryMembersManager: React.FC<MinistryMembersManagerProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      <AddToSmallGroupDialog
+        open={!!addToGroupPeople}
+        onOpenChange={(o) => { if (!o) setAddToGroupPeople(null); }}
+        groups={smallGroups}
+        people={addToGroupPeople || []}
+        onAdded={loadSmallGroups}
+      />
 
       {/* CSV Import Modal */}
       <Dialog open={showRoleModal} onOpenChange={setShowRoleModal}>
