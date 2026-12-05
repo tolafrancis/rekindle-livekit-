@@ -95,7 +95,7 @@ import { MinistryTutorialProvider, MinistryHelpMenu, MinistryTourCard } from '..
 import { AcceptRulesModal } from './AcceptRulesModal';
 import { MinistryWhatsAppOptIn } from '@rekindle/features/components/WhatsAppOptIn';
 import MinistryContentManager from './MinistryContentManager';
-import { getFeatureSource, fetchFeatureContent } from '@rekindle/features/contentSource';
+import { getFeatureSource, fetchFeatureContent, getPrayerLibrarySource } from '@rekindle/features/contentSource';
 import { useFeatureToggles } from '@rekindle/features/featureToggles';
 import { groupKey, hiddenMemberMenu, MEMBER_MENU_SAVED_EVENT } from './memberMenu';
 import { MemberMenuSetupDialog } from './MemberMenuSetupDialog';
@@ -452,6 +452,12 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
   const [declarations, setDeclarations] = useState<any[]>([]);
   const [affirmations, setAffirmations] = useState<any[]>([]);
   const [prayers, setPrayers] = useState<MinistryPrayer[]>([]);
+  // Prayer tab source (Settings › Prayer Library). While loading, an unset choice
+  // waits on the ministry's own prayers so ReKindle's library doesn't flash first.
+  const prayerSourceSet = !!(ministry.settings as any)?.content_sources?.prayer_library;
+  const prayerSource = loading && !prayerSourceSet
+    ? 'own'
+    : getPrayerLibrarySource(ministry.settings as any, prayers.length > 0);
   const [prayerCampaigns, setPrayerCampaigns] = useState<PrayerCampaign[]>([]);
   const [selectedPrayer, setSelectedPrayer] = useState<MinistryPrayer | null>(null);
   const [showPrayerReader, setShowPrayerReader] = useState(false);
@@ -3286,7 +3292,9 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
         {/* Prayer Library Tab */}
         {activeTab === 'prayer' && (
           <div className="space-y-4">
-            {prayerSubTab === 'ministry' && (
+            {/* Source picked in Settings › Prayer Library: ReKindle's library, our own, or both. */}
+            {prayerSubTab === 'ministry' && prayerSource === 'rekindle' && <PrayerLibrary />}
+            {prayerSubTab === 'ministry' && prayerSource !== 'rekindle' && (
             <div className="space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-2xl font-bold">{t('ministrySpace', 'ministryPrayerLibrary', 'Ministry Prayer Library')}</h2>
@@ -3462,7 +3470,7 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
                   </Card>
                 ))}
               </div>
-            ) : (
+            ) : prayerSource === 'both' && prayers.length === 0 ? null : (
               <Card className="p-12 text-center">
                 <Heart className="h-12 w-12 mx-auto text-gray-400 mb-4" />
                 <h3 className="text-lg font-semibold text-gray-700">{t('ministrySpace', 'noPrayersFound', 'No Prayers Found')}</h3>
@@ -3472,6 +3480,12 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
                     : t('ministrySpace', 'prayerContentSoon', 'Ministry prayer content will be available here soon')}
                 </p>
               </Card>
+            )}
+            {prayerSource === 'both' && (
+              <div className="space-y-4 pt-2">
+                <h3 className="text-lg font-semibold">{t('ministrySpace', 'fromRekindleLibrary', "From ReKindle's prayer library")}</h3>
+                <PrayerLibrary />
+              </div>
             )}
             </div>
             )}
