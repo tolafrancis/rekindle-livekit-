@@ -16,7 +16,7 @@ import { useLanguage } from '@rekindle/features/LanguageContext';
 import {
   Heart, Plus, Edit, Trash2, Search, Loader2, Music, Globe, Lock, Tag, Eye,
   Download, BookOpen, Copy, X, Folder, FolderPlus, Filter, Calendar,
-  TrendingUp, Users, PlayCircle, List, Building2, Layers
+  TrendingUp, Users, PlayCircle, List, Building2, Layers, Upload
 } from 'lucide-react';
 import {
   getPrayerLibrarySource,
@@ -25,6 +25,7 @@ import {
 } from '@rekindle/features/contentSource';
 import { ImageUpload } from './ImageUpload';
 import { confirmAction } from '@rekindle/ui/confirm-dialog';
+import { PrayerBulkImport } from './PrayerBulkImport';
 
 interface MinistryPrayerLibraryManagerProps {
   ministryId: string;
@@ -109,6 +110,7 @@ export const MinistryPrayerLibraryManager: React.FC<MinistryPrayerLibraryManager
   const [saving, setSaving] = useState(false);
   const [loadingScripture, setLoadingScripture] = useState(false);
   const [tagInput, setTagInput] = useState('');
+  const [showImport, setShowImport] = useState(false);
   // What members see on the ministry Prayer tab: ReKindle's library, our own, or both.
   const [ministrySettings, setMinistrySettings] = useState<Record<string, any> | null>(null);
   const [sourceSaving, setSourceSaving] = useState(false);
@@ -582,12 +584,25 @@ export const MinistryPrayerLibraryManager: React.FC<MinistryPrayerLibraryManager
             <FolderPlus className="h-4 w-4 mr-2" />
             {t('ministryPrayerLibraryManager', 'newCampaign', 'New Campaign')}
           </Button>
+          <Button variant="outline" data-tour="ministry-prayers-import" onClick={() => setShowImport(true)}>
+            <Upload className="h-4 w-4 mr-2" />
+            {t('ministryPrayerLibraryManager', 'importPrayers', 'Import')}
+          </Button>
           <Button onClick={handleCreate}>
             <Plus className="h-4 w-4 mr-2" />
             {t('ministryPrayerLibraryManager', 'addPrayer', 'Add Prayer')}
           </Button>
         </div>
       </div>
+
+      <PrayerBulkImport
+        ministryId={ministryId}
+        open={showImport}
+        onOpenChange={setShowImport}
+        categories={CATEGORIES}
+        campaigns={campaigns.map((c) => ({ id: c.id, title: c.title }))}
+        onImported={() => { loadPrayers(); loadCampaigns(); }}
+      />
 
       {/* Stats Cards */}
       <div className="grid grid-cols-6 gap-4">
