@@ -486,7 +486,13 @@ export const HighQualityAudioPlayer: React.FC<HighQualityAudioPlayerProps> = ({
         onPlayingChange?.(false);
       } else {
         console.log('▶️ [AudioPlayer] Playing audio');
-        audioRef.current.play();
+        audioRef.current.play().catch((e) => {
+          // iOS Safari refuses play() (NotAllowedError) when it doesn't count
+          // the tap as a user gesture; show it as paused so a second tap works.
+          console.warn('[AudioPlayer] play blocked:', e);
+          setIsPlaying(false);
+          onPlayingChange?.(false);
+        });
         setIsPlaying(true); // Explicitly set state immediately
         onPlayingChange?.(true);
       }
@@ -754,7 +760,11 @@ export const HighQualityAudioPlayer: React.FC<HighQualityAudioPlayerProps> = ({
             if (isLooping && audioRef.current) {
               console.log('🔁 [AudioPlayer] Looping - restarting audio');
               audioRef.current.currentTime = 0;
-              audioRef.current.play();
+              audioRef.current.play().catch(() => {
+                // Looping can be refused once the screen is locked (iOS).
+                setIsPlaying(false);
+                onPlayingChange?.(false);
+              });
             } else {
               setIsPlaying(false);
               onPlayingChange?.(false);

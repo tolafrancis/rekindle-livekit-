@@ -213,7 +213,7 @@ export const RecordingPlayer = ({
       if (isPlaying) {
         videoRef.current.pause();
       } else {
-        videoRef.current.play();
+        videoRef.current.play().catch(() => setIsPlaying(false));
       }
       setIsPlaying(!isPlaying);
     }
@@ -256,7 +256,7 @@ export const RecordingPlayer = ({
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      videoRef.current?.requestFullscreen();
+      videoRef.current?.requestFullscreen()?.catch(() => setIsFullscreen(false));
       setIsFullscreen(true);
     } else {
       document.exitFullscreen();

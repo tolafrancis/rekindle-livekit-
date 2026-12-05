@@ -204,10 +204,12 @@ const MeetingInsightsPanel: React.FC<MeetingInsightsPanelProps> = ({
     if (!insights) return;
     const text = `Meeting Insights: ${meetingTitle}\n\n${insights.summaryEnglish}\n\nKey themes: ${insights.keyThemes.join(', ')}`;
     if (canNativeShare()) {
-      navigator.share({ title: `Insights: ${meetingTitle}`, text });
+      navigator.share({ title: `Insights: ${meetingTitle}`, text }).catch(() => {});
     } else {
-      navigator.clipboard.writeText(text);
-      toast.success('Insights copied for sharing');
+      navigator.clipboard.writeText(text).then(
+        () => toast.success('Insights copied for sharing'),
+        () => toast.error('Could not copy. Try again.'),
+      );
     }
   };
 
