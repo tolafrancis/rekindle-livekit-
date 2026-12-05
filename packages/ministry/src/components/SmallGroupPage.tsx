@@ -11,8 +11,9 @@ import { buildJoinUrl } from '@rekindle/features/qrCode';
 import { ContentSafetyMenu } from '@rekindle/features/components/ContentSafetyMenu';
 import { useModeration } from '@rekindle/features/ModerationContext';
 import {
-  ArrowLeft, Users, MapPin, Clock, Video, Loader2, Pin, Crown, Shield, Send, Share2, MessageSquare, ChevronRight,
+  ArrowLeft, Users, MapPin, Clock, Video, Loader2, Pin, Crown, Shield, Send, Share2, MessageSquare, ChevronRight, QrCode,
 } from 'lucide-react';
+import { SmallGroupQrDialog } from './SmallGroupQrDialog';
 import { groupChatApi, chatErrorText, type ChatMember } from '../lib/groupChatApi';
 import { useIsWide } from '../lib/useIsWide';
 import { GroupChatView } from './chat/GroupChatView';
@@ -28,6 +29,7 @@ const POSTS_PAGE = 20;
 
 export const SmallGroupPage: React.FC<SmallGroupPageProps> = ({ groupId, onBack }) => {
   const { user } = useAuth();
+  const [showQr, setShowQr] = useState(false);
   const { filterBlocked } = useModeration();
   const { t } = useLanguage();
 
@@ -286,6 +288,13 @@ export const SmallGroupPage: React.FC<SmallGroupPageProps> = ({ groupId, onBack 
               {t('smallGroupsMember', 'shareToWhatsApp', 'Share to WhatsApp')}
             </Button>
           )}
+          {isMember && ministryInfo?.slug && (
+            <Button size="sm" variant="outline" onClick={() => setShowQr(true)} className="gap-1.5">
+              <QrCode className="h-3.5 w-3.5" />
+              {t('smallGroupsMember', 'qrCode', 'QR code')}
+            </Button>
+          )}
+          <SmallGroupQrDialog open={showQr} onOpenChange={setShowQr} group={group} />
         </div>
         {group.description && <p className="text-muted-foreground mt-2">{group.description}</p>}
         <div className="flex flex-wrap gap-4 mt-3 text-sm text-muted-foreground">

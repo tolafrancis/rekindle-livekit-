@@ -24,6 +24,8 @@ import {
   SMALL_GROUP_ROLE_LABELS, type SmallGroupRole,
 } from '../lib/smallGroupPermissions';
 import { confirmAction } from '@rekindle/ui/confirm-dialog';
+import { SmallGroupQrDialog } from './SmallGroupQrDialog';
+import { QrCode } from 'lucide-react';
 
 interface SmallGroupDetailManagerProps {
   ministryId: string;
@@ -50,6 +52,7 @@ export const SmallGroupDetailManager: React.FC<SmallGroupDetailManagerProps> = (
   const { t } = useLanguage();
 
   const [tab, setTab] = useState<'members' | 'meetings' | 'posts' | 'settings'>('members');
+  const [showQr, setShowQr] = useState(false);
   const [group, setGroup] = useState<any>(null);
   const [members, setMembers] = useState<any[]>([]);
   const [meetings, setMeetings] = useState<any[]>([]);
@@ -486,6 +489,10 @@ export const SmallGroupDetailManager: React.FC<SmallGroupDetailManagerProps> = (
           <h2 className="text-xl font-bold">{group.name}</h2>
           <p className="text-xs text-muted-foreground">{group.category} · {activeMembers.length} {t('smallGroupDetailManager', 'members', 'members')} · {SMALL_GROUP_ROLE_LABELS[myRole || 'member']}</p>
         </div>
+        <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={() => setShowQr(true)}>
+          <QrCode className="h-4 w-4" />{t('smallGroupDetailManager', 'qrCode', 'QR code')}
+        </Button>
+        <SmallGroupQrDialog open={showQr} onOpenChange={setShowQr} group={group ? { id: groupId, name: group.name, ministry_id: ministryId } : null} />
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
