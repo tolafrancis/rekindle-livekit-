@@ -13,8 +13,9 @@ import { CompositeStage, readTiles, type Tile } from '../components/CompositeSta
  * HIDDEN, subscribe-only participant and draws the same composite picture the
  * egress records (CompositeStage), so attendees see the stage within ~1s.
  *
- * Capacity: livekit-token hands out at most WEBINAR_LIVE_WATCH_CAP (120) of
- * these per webinar (it answers `webinar_live_full` past that), because every
+ * Capacity: livekit-token hands out at most the plan's live seats (Starter 100
+ * … Ministry Plus / Large Audience 300, migration 0440) of these per webinar
+ * (it answers `webinar_live_full` past that), because every
  * live watcher costs LiveKit minutes and bandwidth. Anyone refused, or whose
  * connection fails, falls back to the HLS stream via `onFallback`.
  */
@@ -25,7 +26,8 @@ interface WebinarLiveViewProps {
   roomName: string;
   userName: string;
   muted: boolean;
-  onFallback: (reason: string) => void;
+  /** `info` carries the plan's limits when the refusal was webinar_live_full. */
+  onFallback: (reason: string, info?: { liveSeats?: number; audienceCap?: number }) => void;
   onEnded: () => void;
 }
 
@@ -49,7 +51,9 @@ export function WebinarLiveView({ webinarId, roomName, userName, muted, onFallba
     let cancelled = false;
     // adaptiveStream: only pull the simulcast layer each tile is actually
     // drawn at, which keeps per-attendee bandwidth (and cost) down.
-    const room = new Room({ adaptiveStream: true, dynacast: false });
+    // pixelDensity 1: don't pull a 2x layer on retina/phone screens — keeps
+    // viewers at roughly 540p for a normal-size player (≈40% less bandwidth).
+    const room = new Room({ adaptiveStream: { pixelDensity: 1 }, dynacast: false });
     roomRef.current = room;
     const refresh = () => { if (!cancelled) setTiles(readTiles(room)); };
     const readLayout = () => {
@@ -110,11 +114,13 @@ export function WebinarLiveView({ webinarId, roomName, userName, muted, onFallba
         if (error || data?.error || !data?.url || !data?.token) {
           // A refusal (webinar_live_full, not_entitled, …) arrives as a non-2xx;
           // supabase-js puts the body on error.context.
-          let reason = data?.error as string | undefined;
-          if (!reason && error && 'context' in error) {
-            try { reason = (await (error as { context: Response }).context.json())?.error; } catch { /* ignore */ }
+          let body = data as { error?: string; liveSeats?: number; audienceCap?: number } | null;
+          if (!body?.error && error && 'context' in error) {
+            try { body = await (error as { context: Response }).context.json(); } catch { /* ignore */ }
           }
-          onFallbackRef.current(reason || error?.message || 'no_token');
+          onFallbackRef.current(body?.error || error?.message || 'no_token', {
+            liveSeats: body?.liveSeats, audienceCap: body?.audienceCap,
+          });
           return;
         }
         await room.connect(data.url, data.token, { autoSubscribe: true });

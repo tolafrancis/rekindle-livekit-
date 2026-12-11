@@ -57,7 +57,7 @@ interface WebinarAttendeeViewerProps {
 }
 
 /** Viewer-only attendee experience — a hidden, subscribe-only LiveKit
- *  connection for the first 120 attendees (WebinarLiveView), HLS playback of
+ *  connection for the plan's live seats (WebinarLiveView), HLS playback of
  *  the webinar's live stream for everyone past that. Chat/Q&A/Polls tabs are gated by the webinar's
  *  own enable_chat/enable_qa/enable_polls toggles set at creation. */
 export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLeave, onPromoted, isGuest = false }: WebinarAttendeeViewerProps) {
@@ -66,6 +66,11 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
   const [hlsLatencySeconds, setHlsLatencySeconds] = useState(HLS_TARGET_LATENCY_SECONDS);
   const [translationActive, setTranslationActive] = useState(false);
   const [watchMode, setWatchMode] = useState<WatchMode>('live');
+  // Total audience limit (plan + Large Webinars add-on, from livekit-token's
+  // webinar_live_full answer). Stream viewers never touch LiveKit, so the
+  // check is made here, once, against the realtime presence head count.
+  const [audienceCap, setAudienceCap] = useState<number | null>(null);
+  const [fullCheck, setFullCheck] = useState<'pending' | 'ok' | 'full'>('ok');
   const isLive = watchMode === 'live';
   // Captions no longer depend on the host: CC below is on-demand for every
   // attendee (useHlsCaptions).
@@ -99,7 +104,14 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
   // host's Manage panel can show a live "who's here" roster and invite them up —
   // same mechanism MinistryInteractiveMeetings already uses for its own webinar/
   // presentation mode (attendees never join LiveKit there either).
-  useMeetingPresence(webinar.id, userId, userName, isGuest, true);
+  const presence = useMeetingPresence(webinar.id, userId, userName, isGuest, true);
+
+  // Decided once, on the first presence sync after falling back to the
+  // stream: anyone already over the plan's total audience sees "full".
+  useEffect(() => {
+    if (fullCheck !== 'pending' || !audienceCap || presence.length === 0) return;
+    setFullCheck(presence.length > audienceCap ? 'full' : 'ok');
+  }, [fullCheck, audienceCap, presence.length]);
 
   useEffect(() => {
     if (myRequest?.status === 'accepted') onPromoted();
@@ -124,11 +136,20 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
               userName={userName}
               muted={audioMuted || translationActive}
               onEnded={onEnded}
-              onFallback={(reason) => {
+              onFallback={(reason, info) => {
                 console.info('[WebinarAttendeeViewer] live view unavailable, using the stream:', reason);
+                if (reason === 'webinar_live_full' && info?.audienceCap) {
+                  setAudienceCap(info.audienceCap);
+                  setFullCheck('pending');
+                }
                 setWatchMode('hls');
               }}
             />
+          ) : fullCheck === 'full' ? (
+            <div className="flex flex-col items-center justify-center gap-2 h-full text-gray-200 p-6 text-center">
+              <span className="text-base font-medium">This webinar is full.</span>
+              <span className="text-sm text-gray-400">It has reached its limit of {audienceCap} attendees. Please ask the host about a larger audience.</span>
+            </div>
           ) : webinar.hls_playback_url ? (
             <HlsPlayer
               ref={playerRef}
@@ -163,6 +184,12 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
           >
             {audioMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
+        )}
+
+        {!isLive && fullCheck !== 'full' && (
+          <div className="absolute bottom-3 left-3 z-40 rounded-full bg-black/60 px-2.5 py-1 text-[11px] text-gray-200">
+            Streaming · a few seconds behind live
+          </div>
         )}
 
         {myRequest?.status === 'invited' && (

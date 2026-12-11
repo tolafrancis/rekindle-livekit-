@@ -17,6 +17,7 @@ import { supabase } from '@rekindle/supabase';
 import { useAuth } from '@rekindle/features/AuthContext';
 import { zonedWallTimeToUtcISO, utcISOToZonedInputValue, guessUserTimeZone, commonTimeZones } from '@rekindle/features/meetingTime';
 import { getMinistryEntitlements } from '@rekindle/auth/ministryEntitlements';
+import { fetchMinistryAudience, LARGE_AUDIENCE_LIMITS } from '@rekindle/features/ministryBilling';
 import { createWebinarSpeaker, saveWebinarCohostLink, type MinistryWebinar } from './webinarControl';
 import { WebinarCohostLinkSection } from './WebinarCohostLinkSection';
 import { CAPTION_LANGUAGES } from '../captionLanguages';
@@ -111,6 +112,8 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
   const [newSpeakerName, setNewSpeakerName] = useState('');
   // Create mode: co-host link made before the webinar exists, saved with it.
   const [pendingCohostToken, setPendingCohostToken] = useState<string | null>(null);
+  // "Your plan: X live / Y total" (0440 audience limits).
+  const [audience, setAudience] = useState<{ liveSeats: number | null; audienceCap: number | null; largeAudience: boolean } | null>(null);
 
   useEffect(() => {
     if (!isOpen || !user?.id) return;
@@ -124,6 +127,7 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
           return;
         }
         setAccessReason(undefined);
+        fetchMinistryAudience(ministryId, entitlements.tierSlug).then(setAudience).catch(() => { /* line just stays hidden */ });
       } catch (e) {
         console.error('[CreateWebinarWizard] access check failed:', e);
       }
@@ -298,6 +302,16 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
           <Card className="border-amber-300 bg-amber-50">
             <CardContent className="py-3 text-sm text-amber-800">{accessReason}</CardContent>
           </Card>
+        )}
+
+        {audience?.audienceCap != null && !accessReason && (
+          <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+            Your plan: up to <span className="font-medium text-foreground">{audience.audienceCap.toLocaleString()} attendees</span>
+            {audience.liveSeats != null && audience.liveSeats < audience.audienceCap
+              ? `, the first ${audience.liveSeats.toLocaleString()} watch live and the rest on the stream (a few seconds behind).`
+              : ', all watching live.'}
+            {!audience.largeAudience && ` Need more? Add Large Webinars in Billing for ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live).`}
+          </p>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-5">
