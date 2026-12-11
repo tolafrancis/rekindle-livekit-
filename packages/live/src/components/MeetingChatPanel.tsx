@@ -21,6 +21,8 @@ interface MeetingChatPanelProps {
   meetingTable?: string;
   /** Guests: makes "Sign in to join the chat" a button that opens sign-in. */
   onSignIn?: () => void;
+  /** Registered webinar guest's ?tk= token: lets a guest post (0442). */
+  guestToken?: string | null;
 }
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -43,8 +45,9 @@ export const MeetingChatPanel: React.FC<MeetingChatPanelProps> = ({
   onClose,
   meetingTable,
   onSignIn,
+  guestToken,
 }) => {
-  const { messages, sendMessage } = useMeetingChat(meetingId, userId, userName, meetingTable);
+  const { messages, sendMessage } = useMeetingChat(meetingId, userId, userName, meetingTable, guestToken);
   const { filterBlocked } = useModeration();
   const [text, setText] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -183,7 +186,7 @@ export const MeetingChatPanel: React.FC<MeetingChatPanelProps> = ({
         )}
       </div>
 
-      {isGuest ? (
+      {isGuest && !guestToken ? (
         <div className="p-3 border-t border-gray-800 shrink-0 text-center text-xs text-gray-400">
           {onSignIn ? (
             <button type="button" onClick={onSignIn} className="font-medium text-purple-500 hover:underline">

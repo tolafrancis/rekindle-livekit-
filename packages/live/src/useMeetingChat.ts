@@ -29,6 +29,9 @@ export function useMeetingChat(
   userId: string,
   userName: string,
   meetingTable: string = 'ministry_video_meetings',
+  /** Registered webinar guest's ?tk= token: posts through guest_webinar_chat
+   *  (migration 0442) since guests have no account. */
+  guestToken?: string | null,
 ) {
   const [messages, setMessages] = useState<MeetingChatMessage[]>([]);
 
@@ -77,12 +80,18 @@ export function useMeetingChat(
   const sendMessage = useCallback(async (content: string, attachment?: ChatAttachment | null) => {
     const text = content.trim();
     if (!text && !attachment) return;
+    if (guestToken) {
+      const { error: gErr } = await supabase.rpc('guest_webinar_chat', { p_token: guestToken, p_content: text });
+      if (gErr) console.error('[useMeetingChat] guest send failed:', gErr.message);
+      else load();
+      return;
+    }
     const { error } = await supabase
       .from('meeting_chat')
       .insert({ meeting_id: meetingId, meeting_table: meetingTable, user_id: userId, user_name: userName, content: text, attachment: attachment || null });
     if (error) console.error('[useMeetingChat] send failed:', error.message, error);
     else load();
-  }, [meetingId, userId, userName, meetingTable, load]);
+  }, [meetingId, userId, userName, meetingTable, guestToken, load]);
 
   return { messages, sendMessage };
 }

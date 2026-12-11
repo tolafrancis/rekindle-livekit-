@@ -56,13 +56,16 @@ interface WebinarAttendeeViewerProps {
   isGuest?: boolean;
   /** Guests: open the sign-in form from the chat/Q&A/poll prompts. */
   onSignIn?: () => void;
+  /** A registered guest's ?tk= token: lets them chat, ask and vote without an
+   *  account (migration 0442). Name-only guests have none. */
+  guestToken?: string | null;
 }
 
 /** Viewer-only attendee experience — a hidden, subscribe-only LiveKit
  *  connection for the plan's live seats (WebinarLiveView), HLS playback of
  *  the webinar's live stream for everyone past that. Chat/Q&A/Polls tabs are gated by the webinar's
  *  own enable_chat/enable_qa/enable_polls toggles set at creation. */
-export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLeave, onPromoted, isGuest = false, onSignIn }: WebinarAttendeeViewerProps) {
+export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLeave, onPromoted, isGuest = false, onSignIn, guestToken = null }: WebinarAttendeeViewerProps) {
   const speakerRequests = useWebinarSpeakerRequests(webinar.id, userId, userName, false);
   const myRequest = speakerRequests.myRequest;
   const [hlsLatencySeconds, setHlsLatencySeconds] = useState(HLS_TARGET_LATENCY_SECONDS);
@@ -275,17 +278,17 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
             </TabsTrigger>
           </TabsList>
           <TabsContent value="chat" className="flex-1 min-h-0 m-0">
-            {webinar.enable_chat && <MeetingChatPanel meetingId={webinar.id} userId={userId} userName={userName} isGuest={isGuest} meetingTable="ministry_webinars" onSignIn={onSignIn} />}
+            {webinar.enable_chat && <MeetingChatPanel meetingId={webinar.id} userId={userId} userName={userName} isGuest={isGuest} meetingTable="ministry_webinars" onSignIn={onSignIn} guestToken={guestToken} />}
           </TabsContent>
           <TabsContent value="qa" className="flex-1 min-h-0 m-0">
-            {webinar.enable_qa && (isGuest
+            {webinar.enable_qa && (isGuest && !guestToken
               ? <GuestSignInPrompt text="Sign in to ask questions." onSignIn={onSignIn} />
-              : <WebinarQAPanel webinarId={webinar.id} userId={userId} userName={userName} />)}
+              : <WebinarQAPanel webinarId={webinar.id} userId={userId} userName={userName} guestToken={guestToken} />)}
           </TabsContent>
           <TabsContent value="polls" className="flex-1 min-h-0 m-0">
-            {webinar.enable_polls && (isGuest
+            {webinar.enable_polls && (isGuest && !guestToken
               ? <GuestSignInPrompt text="Sign in to vote in polls." onSignIn={onSignIn} />
-              : <WebinarPollPanel webinarId={webinar.id} userId={userId} />)}
+              : <WebinarPollPanel webinarId={webinar.id} userId={userId} guestToken={guestToken} />)}
           </TabsContent>
         </Tabs>
       </div>
