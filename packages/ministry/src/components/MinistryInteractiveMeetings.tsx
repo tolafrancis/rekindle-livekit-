@@ -2222,7 +2222,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
               <div className="space-y-3">
                 {meetings.filter(m => m.is_active).map((meeting) => (
                   <div key={meeting.id} className="bg-white border border-gray-200 rounded-lg p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-3">
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 mb-3">
                           <h4 className="text-lg font-semibold">{meeting.title}</h4>
@@ -2306,7 +2306,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
                         <Button
                           variant="outline"
                           size="icon"
@@ -2412,7 +2412,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
               <div className="space-y-3">
                 {meetings.filter(m => !m.is_active).map((meeting) => (
                   <div key={meeting.id} className="bg-white border border-gray-200 rounded-lg p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-3">
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 mb-3">
                           <h4 className="text-lg font-semibold">{meeting.title}</h4>
@@ -2492,7 +2492,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
                         <Button
                           variant="outline"
                           size="icon"
