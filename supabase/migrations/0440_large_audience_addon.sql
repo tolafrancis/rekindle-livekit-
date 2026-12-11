@@ -6,7 +6,7 @@
 --     live over WebRTC; the rest (up to webinar_audience_cap) get the stream.
 --       Starter 100 live / 100 total, Growth 120/150, Ministry 150/300,
 --       Ministry Plus 300/500. Meetings stay 150 on every plan.
---   * New add-on 'large_audience' ($14/mo): webinars 300 live / 500 total,
+--   * New add-on 'large_audience' ($7/mo; Starter + add-on = $19): webinars 300 live / 500 total,
 --     meetings up to 300. Enforced in livekit-token.
 --   * The +50/+100/+200 participant_block add-ons are retired (never
 --     enforced; none were ever bought).
@@ -39,7 +39,7 @@ update public.ministry_addon_catalog set is_active = false where addon_type = 'p
 -- stripe_price_id left null: ministry-checkout creates an ad-hoc price until
 -- one is set (same as other add-ons before Tola created theirs).
 insert into public.ministry_addon_catalog (addon_type, label, unit_participants, price_usd, price_ngn, display_order, is_active)
-select 'large_audience', 'Large Audience: webinars 500 (300 live), meetings 300', 500, 14, 11500, 49, true
+select 'large_audience', 'Large Audience: webinars 500 (300 live), meetings 300', 500, 7, 6000, 49, true
 where not exists (select 1 from public.ministry_addon_catalog where addon_type = 'large_audience');
 
 commit;
