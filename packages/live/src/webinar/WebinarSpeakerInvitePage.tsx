@@ -32,7 +32,11 @@ function Shell({ children }: { children: React.ReactNode }) {
  *  re-renders once useAuth()'s user becomes non-null); once signed in, a
  *  single Accept claims the row (accept_webinar_speaker_invite) and sends
  *  them straight into the existing webinar join route as a speaker. */
-export function WebinarSpeakerInvitePage() {
+export function WebinarSpeakerInvitePage({ kind = 'speaker' }: {
+  /** 'cohost' = the shareable co-host link (/webinar-cohost/:token,
+   *  migration 0437): one link per webinar instead of one per invitee. */
+  kind?: 'speaker' | 'cohost';
+} = {}) {
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
@@ -47,21 +51,34 @@ export function WebinarSpeakerInvitePage() {
     let active = true;
     (async () => {
       if (!token) { setStage('error'); return; }
-      const { data, error } = await supabase.rpc('get_webinar_speaker_invite', { p_token: token });
+      const { data, error } = await supabase.rpc(
+        kind === 'cohost' ? 'get_webinar_cohost_link' : 'get_webinar_speaker_invite', { p_token: token },
+      );
       if (!active) return;
-      const row: InviteInfo | undefined = Array.isArray(data) ? data[0] : data;
-      if (error || !row) { setStage('error'); return; }
+      const raw = Array.isArray(data) ? data[0] : data;
+      if (error || !raw) { setStage('error'); return; }
+      const row: InviteInfo = kind === 'cohost'
+        ? {
+          webinar_id: raw.webinar_id, ministry_id: raw.ministry_id, webinar_title: raw.webinar_title,
+          ministry_name: raw.ministry_name, role: 'co-host',
+          // An ended webinar's link shows the "no longer available" card.
+          status: raw.webinar_status === 'ended' || raw.webinar_status === 'cancelled' ? 'removed' : 'invited',
+          invited_name: null,
+        }
+        : raw;
       setInvite(row);
       setStage('ready');
     })();
     return () => { active = false; };
-  }, [token]);
+  }, [token, kind]);
 
   const accept = async () => {
     if (!token) return;
     setAccepting(true);
     setAcceptError(null);
-    const { data, error } = await supabase.rpc('accept_webinar_speaker_invite', { p_token: token });
+    const { data, error } = await supabase.rpc(
+      kind === 'cohost' ? 'accept_webinar_cohost_link' : 'accept_webinar_speaker_invite', { p_token: token },
+    );
     setAccepting(false);
     if (error) { setAcceptError(error.message); return; }
     const row = Array.isArray(data) ? data[0] : data;
@@ -86,7 +103,7 @@ export function WebinarSpeakerInvitePage() {
         <div className="bg-white rounded-xl border shadow-sm p-6 text-center">
           <AlertTriangle className="h-8 w-8 text-amber-500 mx-auto mb-3" />
           <h1 className="text-lg font-semibold text-gray-900 mb-1">Invite not found</h1>
-          <p className="text-sm text-gray-600">This invite link is invalid or has expired.</p>
+          <p className="text-sm text-gray-600">This invite link is invalid or has expired.{kind === 'cohost' ? ' Ask the host for the latest co-host link.' : ''}</p>
         </div>
       </Shell>
     );
@@ -98,7 +115,7 @@ export function WebinarSpeakerInvitePage() {
         <div className="bg-white rounded-xl border shadow-sm p-6 text-center">
           <AlertTriangle className="h-8 w-8 text-amber-500 mx-auto mb-3" />
           <h1 className="text-lg font-semibold text-gray-900 mb-1">Invite no longer available</h1>
-          <p className="text-sm text-gray-600">This speaker invite for "{invite.webinar_title}" is no longer active.</p>
+          <p className="text-sm text-gray-600">This {kind === 'cohost' ? 'co-host link' : 'speaker invite'} for "{invite.webinar_title}" is no longer active.</p>
         </div>
       </Shell>
     );

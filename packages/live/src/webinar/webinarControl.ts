@@ -196,6 +196,39 @@ export async function createWebinarSpeaker(params: {
   }
 }
 
+// ── Shareable co-host link (migration 0437) ──
+// One link per webinar in webinar_cohost_links (managers only, never on the
+// attendee-readable ministry_webinars row). Opening it and signing in makes
+// that person a confirmed co-host (accept_webinar_cohost_link).
+
+export function webinarCohostLinkUrl(token: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://rekindlebc.com';
+  return `${origin}/webinar-cohost/${token}`;
+}
+
+/** The webinar's current co-host link token, or null when it's turned off. */
+export async function getWebinarCohostLink(webinarId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('webinar_cohost_links').select('token').eq('webinar_id', webinarId).maybeSingle();
+  if (error) { console.error('[webinarControl] getWebinarCohostLink failed:', error.message); return null; }
+  return (data as { token: string } | null)?.token ?? null;
+}
+
+/** Creates the link, or replaces it with a new one (the old link stops working). */
+export async function saveWebinarCohostLink(webinarId: string, token: string, userId?: string | null): Promise<void> {
+  const { error } = await supabase.from('webinar_cohost_links').upsert(
+    { webinar_id: webinarId, token, created_by: userId ?? null, created_at: new Date().toISOString() },
+    { onConflict: 'webinar_id' },
+  );
+  if (error) throw new Error(error.message);
+}
+
+/** Turns the link off. People who already joined as co-host stay co-hosts. */
+export async function deleteWebinarCohostLink(webinarId: string): Promise<void> {
+  const { error } = await supabase.from('webinar_cohost_links').delete().eq('webinar_id', webinarId);
+  if (error) throw new Error(error.message);
+}
+
 /** Bulk-seats every confirmed pre-assigned speaker directly into
  *  meeting_presenters (the existing, reused "stage" table) — called once,
  *  when the host starts the webinar. Confirmed speakers skip the live
