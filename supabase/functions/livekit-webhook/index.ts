@@ -363,8 +363,9 @@ serve(async (req) => {
             // copied onto the client-readable row, and the live manifest
             // (same folder) is cleared too.
             const isWebinar = rec.kind === 'webinar';
+            const isAudienceStream = !!rec.playback_url?.includes('/broadcasts/');
             await admin.from(rec.meeting_table).update({
-              ...(isWebinar ? { hls_playback_url: null } : { recording_url: rec.playback_url }),
+              ...(isWebinar ? (isAudienceStream ? { hls_playback_url: null } : {}) : { recording_url: rec.playback_url }),
               recording_status: 'completed',
               recording_duration_seconds: duration,
               recording_ended_at: new Date().toISOString(),
@@ -380,7 +381,7 @@ serve(async (req) => {
                 body: JSON.stringify({ action: 'notify-replay', webinarId: rec.meeting_id }),
               }).catch((e) => console.error('[livekit-webhook] notify-replay failed:', (e as Error).message));
             }
-          } else if (rec.kind === 'webinar') {
+          } else if (rec.kind === 'webinar' && rec.playback_url?.includes('/broadcasts/')) {
             await admin.from(rec.meeting_table).update({ hls_playback_url: null }).eq('id', rec.meeting_id);
           }
         }
