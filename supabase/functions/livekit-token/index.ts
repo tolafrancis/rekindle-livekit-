@@ -60,8 +60,9 @@ const MEETING_PARTICIPANT_CAP = 150;
 
 // Per-plan audience limits (2026-12-11, migration 0440). Read from the
 // ministry's active plan (ministry_partner_plans.webinar_live_seats /
-// webinar_audience_cap) plus the Large Audience add-on, which raises
-// meetings to 300 and webinars to 300 live / 500 total. Defaults (no plan
+// webinar_audience_cap) plus two add-ons: Large Meetings (meetings 300) and
+// Large Webinars, addon_type 'large_audience' (meetings 300, webinars
+// 300 live / 500 total). Defaults (no plan
 // row found) are the old flat values, so a lookup failure never blocks.
 const LARGE_AUDIENCE = { meetingCap: 300, liveSeats: 300, audienceCap: 500 };
 interface AudienceLimits { meetingCap: number; liveSeats: number; audienceCap: number; largeAudience: boolean }
@@ -82,9 +83,8 @@ async function audienceLimitsFor(
       admin.from('ministry_subscriptions').select('plan_type')
         .eq('ministry_id', ministryId).eq('status', 'active')
         .order('created_at', { ascending: false }).limit(1).maybeSingle(),
-      admin.from('ministry_addons').select('id')
-        .eq('ministry_id', ministryId).eq('addon_type', 'large_audience').eq('status', 'active')
-        .limit(1).maybeSingle(),
+      admin.from('ministry_addons').select('addon_type')
+        .eq('ministry_id', ministryId).in('addon_type', ['large_audience', 'large_meetings']).eq('status', 'active'),
     ]);
     const planSlug = (sub as { plan_type?: string } | null)?.plan_type;
     if (planSlug) {
@@ -96,9 +96,11 @@ async function audienceLimitsFor(
       if (p?.webinar_live_seats) limits.liveSeats = p.webinar_live_seats;
       if (p?.webinar_audience_cap) limits.audienceCap = p.webinar_audience_cap;
     }
-    if (addon) {
+    const types = ((addon as { addon_type: string }[] | null) ?? []).map((a) => a.addon_type);
+    // Large Meetings ($7) or Large Webinars ($14) both raise meetings to 300.
+    if (types.length > 0) limits.meetingCap = Math.max(limits.meetingCap, LARGE_AUDIENCE.meetingCap);
+    if (types.includes('large_audience')) {
       limits.largeAudience = true;
-      limits.meetingCap = Math.max(limits.meetingCap, LARGE_AUDIENCE.meetingCap);
       limits.liveSeats = Math.max(limits.liveSeats, LARGE_AUDIENCE.liveSeats);
       limits.audienceCap = Math.max(limits.audienceCap, LARGE_AUDIENCE.audienceCap);
     }

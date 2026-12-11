@@ -310,7 +310,7 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
             {audience.liveSeats != null && audience.liveSeats < audience.audienceCap
               ? `, the first ${audience.liveSeats.toLocaleString()} watch live and the rest on the stream (a few seconds behind).`
               : ', all watching live.'}
-            {!audience.largeAudience && ` Need more? Add Large Audience in Billing for ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live).`}
+            {!audience.largeAudience && ` Need more? Add Large Webinars in Billing for ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live).`}
           </p>
         )}
 

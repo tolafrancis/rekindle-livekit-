@@ -66,7 +66,7 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
   const [hlsLatencySeconds, setHlsLatencySeconds] = useState(HLS_TARGET_LATENCY_SECONDS);
   const [translationActive, setTranslationActive] = useState(false);
   const [watchMode, setWatchMode] = useState<WatchMode>('live');
-  // Total audience limit (plan + Large Audience add-on, from livekit-token's
+  // Total audience limit (plan + Large Webinars add-on, from livekit-token's
   // webinar_live_full answer). Stream viewers never touch LiveKit, so the
   // check is made here, once, against the realtime presence head count.
   const [audienceCap, setAudienceCap] = useState<number | null>(null);

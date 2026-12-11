@@ -226,7 +226,7 @@ export async function openMinistryBillingPortal(ministryId: string): Promise<{ u
 
 export interface MinistryAddonCatalogItem {
   id: string;
-  addonType: 'storage_pack' | 'member_block' | 'gift_aid' | 'live_translation' | 'participant_block' | 'large_audience';
+  addonType: 'storage_pack' | 'member_block' | 'gift_aid' | 'live_translation' | 'participant_block' | 'large_audience' | 'large_meetings';
   label: string;
   unitGb: number | null;
   unitMembers: number | null;
@@ -242,7 +242,7 @@ export interface MinistryAddonCatalogItem {
 
 export interface MinistryAddon {
   id: string;
-  addonType: 'storage_pack' | 'member_block' | 'gift_aid' | 'live_translation' | 'participant_block' | 'large_audience';
+  addonType: 'storage_pack' | 'member_block' | 'gift_aid' | 'live_translation' | 'participant_block' | 'large_audience' | 'large_meetings';
   quantity: number;
   unitGb: number | null;
   unitMembers: number | null;
@@ -301,8 +301,14 @@ export const LARGE_AUDIENCE_LIMITS = { meetingCap: 300, liveSeats: 300, audience
 /** Meeting cap on every plan without the add-on (livekit-token default). */
 export const BASE_MEETING_CAP = 150;
 
+/** Large Webinars add-on (addon_type 'large_audience', $14). */
 export function hasLargeAudience(addons: MinistryAddon[]): boolean {
   return addons.some((a) => a.addonType === 'large_audience');
+}
+
+/** Meetings up to 300: Large Meetings ($7) or Large Webinars ($14). */
+export function hasLargeMeetings(addons: MinistryAddon[]): boolean {
+  return addons.some((a) => a.addonType === 'large_meetings' || a.addonType === 'large_audience');
 }
 
 /** A ministry's effective webinar audience (plan + Large Audience add-on),

@@ -755,7 +755,7 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
           // attendees should have been created as a Webinar instead (see the
           // creation-time block + the in-meeting tip that both point hosts
           // there ahead of time).
-          if (data.error === 'meeting_full') throw new Error(`This meeting is full (${data.cap ?? 150} participants). For a larger audience, create a Webinar or add Large Audience.`);
+          if (data.error === 'meeting_full') throw new Error(`This meeting is full (${data.cap ?? 150} participants). For a larger audience, create a Webinar or add Large Meetings.`);
           const friendly: Record<string, string> = {
             locked: 'This meeting is locked',
             not_entitled: "You don't have access to this meeting.",

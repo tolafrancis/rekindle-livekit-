@@ -13,6 +13,7 @@ import {
   fetchMinistryAddons,
   purchaseAddon,
   hasLargeAudience,
+  hasLargeMeetings,
   LARGE_AUDIENCE_LIMITS,
   BASE_MEETING_CAP,
   fetchLaunchOfferStatus,
@@ -192,7 +193,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
   const effectiveParticipantCap = largeAudience
     ? Math.max(LARGE_AUDIENCE_LIMITS.audienceCap, currentPlan?.participantCap ?? 0)
     : currentPlan?.participantCap ?? null;
-  const effectiveMeetingCap = largeAudience ? LARGE_AUDIENCE_LIMITS.meetingCap : BASE_MEETING_CAP;
+  const effectiveMeetingCap = hasLargeMeetings(myAddons) ? LARGE_AUDIENCE_LIMITS.meetingCap : BASE_MEETING_CAP;
 
   // Launch offer: shown to ministries without a paid plan on monthly
   // billing. ministry-checkout makes the final eligibility check.
@@ -493,7 +494,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
         })}
       </div>
       <p className="text-xs text-muted-foreground">
-        Need more? The Large Audience add-on raises webinars to {LARGE_AUDIENCE_LIMITS.audienceCap} attendees ({LARGE_AUDIENCE_LIMITS.liveSeats} live) and meetings to {LARGE_AUDIENCE_LIMITS.meetingCap} on any paid plan.
+        Need more? Add Large Meetings for meetings up to {LARGE_AUDIENCE_LIMITS.meetingCap}, or Large Webinars for webinars up to {LARGE_AUDIENCE_LIMITS.audienceCap} ({LARGE_AUDIENCE_LIMITS.liveSeats} live) plus {LARGE_AUDIENCE_LIMITS.meetingCap}-person meetings, on any paid plan.
       </p>
       <p className="text-xs text-muted-foreground">
         Nigeria can pay in Naira via Paystack or in USD by card via Stripe; everywhere else pays in USD via Stripe or PayPal. Your plan activates
@@ -526,7 +527,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
               <p className="text-xs text-muted-foreground rounded-md border border-dashed px-3 py-2">
                 Your audience: <span className="font-medium text-foreground">webinars {formatParticipantCap(effectiveParticipantCap)} attendees
                 {effectiveLiveSeats != null && effectiveLiveSeats < effectiveParticipantCap ? ` (${formatParticipantCap(effectiveLiveSeats)} live, the rest on the stream)` : ''}, meetings up to {effectiveMeetingCap}</span>
-                {largeAudience ? ', with Large Audience.' : '.'}
+                {largeAudience ? ', with Large Webinars.' : hasLargeMeetings(myAddons) ? ', with Large Meetings.' : '.'}
               </p>
             )}
             {myAddons.length > 0 && (
@@ -537,7 +538,8 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
                       {a.addonType === 'storage_pack' ? `+${a.unitGb} GB storage`
                         : a.addonType === 'member_block' ? `+${a.unitMembers} members`
                         : a.addonType === 'participant_block' ? `+${a.unitParticipants} participants`
-                        : a.addonType === 'large_audience' ? `Large Audience: webinars ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live), meetings ${LARGE_AUDIENCE_LIMITS.meetingCap}`
+                        : a.addonType === 'large_meetings' ? `Large Meetings: meetings up to ${LARGE_AUDIENCE_LIMITS.meetingCap}`
+                        : a.addonType === 'large_audience' ? `Large Webinars: webinars ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live), meetings ${LARGE_AUDIENCE_LIMITS.meetingCap}`
                         : a.addonType === 'live_translation' ? `Live Translation, voice + captions, ${a.unitHours}h/month`
                         : 'Gift Aid & HMRC submission'}
                     </span>

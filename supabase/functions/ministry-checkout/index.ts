@@ -52,7 +52,8 @@ function catalogRowLabel(addonType: string, unitGb: number | null, unitMembers: 
   if (addonType === 'member_block') return `+${unitMembers ?? 0} members`;
   if (addonType === 'live_translation') return `Live Translation, voice + captions, ${unitHours ?? 0} hours/month`;
   if (addonType === 'participant_block') return `+${unitParticipants ?? 0} participants`;
-  if (addonType === 'large_audience') return 'Large Audience: webinars up to 500 (300 live), meetings up to 300';
+  if (addonType === 'large_audience') return 'Large Webinars: webinars up to 500 (300 live), meetings up to 300';
+  if (addonType === 'large_meetings') return 'Large Meetings: meetings up to 300';
   return 'Gift Aid claims & HMRC submission';
 }
 
