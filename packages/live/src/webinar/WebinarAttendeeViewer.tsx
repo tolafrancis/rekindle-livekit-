@@ -13,6 +13,7 @@ import { useWebinarSpeakerRequests } from './useWebinarSpeakerRequests';
 import { WebinarQAPanel } from './WebinarQAPanel';
 import { WebinarPollPanel } from './WebinarPollPanel';
 import { WebinarTranslationButton } from './WebinarTranslationButton';
+import { WebinarLiveView } from './WebinarLiveView';
 import type { MinistryWebinar } from './webinarControl';
 
 // 4s -> 2s (2026-09-23, real report: "works fine but latency is around 16
@@ -35,6 +36,12 @@ import type { MinistryWebinar } from './webinarControl';
 // breaks — that's ~20s of real margin behind the edge).
 const HLS_TARGET_LATENCY_SECONDS = 2;
 
+// How attendees watch (2026-12-11): live over WebRTC first (~1s behind the
+// stage, see WebinarLiveView), the HLS stream only as overflow past the
+// live-watch cap (120, enforced in livekit-token) or when the live
+// connection fails. HLS runs 10–20s behind.
+type WatchMode = 'live' | 'hls';
+
 interface WebinarAttendeeViewerProps {
   webinar: MinistryWebinar;
   userId: string;
@@ -49,21 +56,26 @@ interface WebinarAttendeeViewerProps {
   isGuest?: boolean;
 }
 
-/** Viewer-only attendee experience — HLS playback of the webinar's live stream,
- *  never a LiveKit connection. Chat/Q&A/Polls tabs are gated by the webinar's
+/** Viewer-only attendee experience — a hidden, subscribe-only LiveKit
+ *  connection for the first 120 attendees (WebinarLiveView), HLS playback of
+ *  the webinar's live stream for everyone past that. Chat/Q&A/Polls tabs are gated by the webinar's
  *  own enable_chat/enable_qa/enable_polls toggles set at creation. */
 export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLeave, onPromoted, isGuest = false }: WebinarAttendeeViewerProps) {
   const speakerRequests = useWebinarSpeakerRequests(webinar.id, userId, userName, false);
   const myRequest = speakerRequests.myRequest;
   const [hlsLatencySeconds, setHlsLatencySeconds] = useState(HLS_TARGET_LATENCY_SECONDS);
   const [translationActive, setTranslationActive] = useState(false);
+  const [watchMode, setWatchMode] = useState<WatchMode>('live');
+  const isLive = watchMode === 'live';
   // Captions no longer depend on the host: CC below is on-demand for every
   // attendee (useHlsCaptions).
   const playerRef = useRef<HlsPlayerHandle>(null);
   const captions = useHlsCaptions({
     scope: { kind: 'webinar', webinarId: webinar.id },
     roomName: webinar.room_name,
-    getPlaybackDate: () => playerRef.current?.getPlaybackDate() ?? null,
+    // Watching live there's no stream delay to line captions up with: show
+    // them at "now" (exact:false maps our clock onto the caption agent's).
+    getPlaybackDate: () => (isLive ? { ms: Date.now(), exact: false } : playerRef.current?.getPlaybackDate() ?? null),
   });
   // Starts muted (2026-09-22, real bug reported live: "always starts with
   // tap to enable sound and it does nothing"). Root cause: HlsPlayer tries
@@ -105,7 +117,19 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
             consistent frame size across Meetings and Webinar. */}
         <div className="w-full aspect-video sm:flex-1 sm:aspect-auto sm:min-h-0 sm:flex sm:items-center sm:justify-center">
           <div className="w-full aspect-video sm:max-w-3xl">
-          {webinar.hls_playback_url ? (
+          {isLive ? (
+            <WebinarLiveView
+              webinarId={webinar.id}
+              roomName={webinar.room_name}
+              userName={userName}
+              muted={audioMuted || translationActive}
+              onEnded={onEnded}
+              onFallback={(reason) => {
+                console.info('[WebinarAttendeeViewer] live view unavailable, using the stream:', reason);
+                setWatchMode('hls');
+              }}
+            />
+          ) : webinar.hls_playback_url ? (
             <HlsPlayer
               ref={playerRef}
               src={webinar.hls_playback_url}
@@ -198,7 +222,7 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
           <WebinarTranslationButton
             webinarId={webinar.id}
             roomName={webinar.room_name}
-            delaySeconds={hlsLatencySeconds}
+            delaySeconds={isLive ? 0 : hlsLatencySeconds}
             onActiveChange={setTranslationActive}
             showCaptionsOption={false}
           />
