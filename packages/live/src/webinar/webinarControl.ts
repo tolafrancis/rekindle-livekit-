@@ -1,3 +1,4 @@
+import { publicAppOrigin } from '@rekindle/features/liveShare';
 import { supabase } from '@rekindle/supabase';
 import { stopMeetingBroadcast } from '../meetingStreamControl';
 
@@ -62,6 +63,8 @@ export interface MinistryWebinar {
   /** Written only by the webinar-auto-end sweep. */
   host_absent_since?: string | null;
   ended_reason?: string | null;
+  /** Short /w/abc-defg-hij link code (migration 0439). */
+  short_code?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -76,6 +79,14 @@ export interface WebinarSpeaker {
   status: WebinarSpeakerStatus;
   invited_at: string;
   responded_at: string | null;
+}
+
+/** Join link for a webinar: short /w/abc-defg-hij when it has a code
+ *  (0439), else the full /ministry/:m/webinar/:w path (which keeps working). */
+export function webinarJoinLink(webinar: Pick<MinistryWebinar, 'id' | 'ministry_id' | 'short_code'>): string {
+  const origin = publicAppOrigin();
+  if (webinar.short_code) return `${origin}/w/${webinar.short_code}`;
+  return `${origin}/ministry/${webinar.ministry_id}/webinar/${webinar.id}`;
 }
 
 export async function getWebinar(webinarId: string): Promise<MinistryWebinar | null> {

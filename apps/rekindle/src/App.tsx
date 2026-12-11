@@ -28,6 +28,7 @@ const LandingPage = lazy(() => import("./pages/LandingPage"));
 const MetaWhatsAppCallback = lazy(() => import("./pages/MetaWhatsAppCallback"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const MeetingCodeRedirect = lazy(() => import("@rekindle/live/components/MeetingCodeRedirect"));
+const WebinarCodeRedirect = lazy(() => import("@rekindle/live/webinar/WebinarCodeRedirect"));
 const MinistryJoinLanding = lazy(() => import("@/components/registration/MinistryJoinLanding"));
 const MinistryKiosk = lazy(() => import("@/components/registration/MinistryKiosk"));
 const MemberMinistryProfile = lazy(() => import("@/components/registration/MemberMinistryProfile"));
@@ -151,6 +152,7 @@ const App = () => {
                   
                   {/* Short meeting links (/m/abc-defg-hij) redirect to the full join route */}
                   <Route path="/m/:code" element={<MeetingCodeRedirect />} />
+                  <Route path="/w/:code" element={<WebinarCodeRedirect />} />
 
                   {/* Meeting join routes - Channel meetings */}
                   <Route path="/channel/:channelId/meeting/:meetingId" element={<Skeleton />} />
