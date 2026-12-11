@@ -82,7 +82,7 @@ import { MeetingChatPanel } from '@rekindle/live/components/MeetingChatPanel';
 import { MeetingRecordings } from '@rekindle/live/components/MeetingRecordings';
 import { MeetingParticipantsPanel } from '@rekindle/live/components/MeetingParticipantsPanel';
 import { MinistryRecordingsTab } from './MinistryRecordingsTab';
-import { getEffectiveRecordingRetentionDays } from '@rekindle/features/ministryBilling';
+import { getEffectiveRecordingRetentionDays, fetchMinistryAddons, hasLargeAudience, BASE_MEETING_CAP, LARGE_AUDIENCE_LIMITS } from '@rekindle/features/ministryBilling';
 
 // Import subscription enforcement functions
 import {
@@ -99,13 +99,11 @@ import {
 import { getMinistryEntitlements, checkMinistryMeetingQuota } from '@rekindle/auth/ministryEntitlements';
 import { confirmAction } from '@rekindle/ui/confirm-dialog';
 
-// Flat, platform-wide ceiling on real participants a single Interactive
-// Meeting may ever have (2026-09-21) — same value livekit-token/index.ts
-// enforces authoritatively (MEETING_PARTICIPANT_CAP there). No per-tier
-// variation. A host expecting more must create a Webinar instead (its own,
-// separate product with its own, much larger audience cap — audience never
-// touches LiveKit there, so it isn't this same cost/capacity constraint).
-const MEETING_PARTICIPANT_CAP = 100;
+// Ceiling on real participants a single Interactive Meeting may have — the
+// same value livekit-token enforces authoritatively: 150 on every plan, 300
+// with the Large Audience add-on (2026-12-11, 0440). Resolved per ministry
+// inside CreateMeetingModal (meetingCap). A host expecting more must create a
+// Webinar instead.
 
 // Minutes -> a trimmed hours string for the free-tier notice (e.g. 90 -> "1.5", 600 -> "10").
 const formatHours = (minutes: number): string => {
@@ -1004,6 +1002,15 @@ export const CreateMeetingModal = ({ isOpen, onClose, onSuccess, ministryId, mee
   const { t } = useLanguage();
   const isEditing = !!meeting;
   const [isLoading, setIsLoading] = useState(false);
+  const [meetingCap, setMeetingCap] = useState<number>(BASE_MEETING_CAP);
+  useEffect(() => {
+    if (!isOpen || !ministryId) return;
+    let alive = true;
+    fetchMinistryAddons(ministryId).then(({ addons }) => {
+      if (alive) setMeetingCap(hasLargeAudience(addons) ? LARGE_AUDIENCE_LIMITS.meetingCap : BASE_MEETING_CAP);
+    });
+    return () => { alive = false; };
+  }, [isOpen, ministryId]);
   // Widened with optional usage numbers (current_usage/limit) so the free-tier
   // notice banner can read back what checkMinistryMeetingQuota reported.
   const [accessCheck, setAccessCheck] = useState<(AccessCheckResult & { current_usage?: number; limit?: number | null }) | null>(null);
@@ -1138,16 +1145,16 @@ export const CreateMeetingModal = ({ isOpen, onClose, onSuccess, ministryId, mee
       return;
     }
 
-    // Meetings cannot exceed MEETING_PARTICIPANT_CAP real participants under
+    // Meetings cannot exceed meetingCap real participants under
     // any circumstance (2026-09-21) — no overflow/livestream fallback exists
     // for this anymore. Block creation here, before the room ever exists,
     // rather than let a host discover it live.
-    if (formData.max_participants > MEETING_PARTICIPANT_CAP) {
+    if (formData.max_participants > meetingCap) {
       toast.error(t(
         'ministryInteractiveMeetings',
         'meetingCapExceeded',
         "Meetings are limited to {cap} participants. For a larger audience, create a Webinar instead — it's built for that.",
-      ).replace('{cap}', String(MEETING_PARTICIPANT_CAP)));
+      ).replace('{cap}', String(meetingCap)));
       return;
     }
 
@@ -1542,14 +1549,14 @@ export const CreateMeetingModal = ({ isOpen, onClose, onSuccess, ministryId, mee
             <p className="text-xs text-gray-500">
               {t('ministryInteractiveMeetings', 'maxParticipantsTip', 'Used for the participant limit. New meetings start in Meeting mode; choose Broadcast below if only the host should be on camera.')}
             </p>
-            {formData.max_participants > MEETING_PARTICIPANT_CAP && (
+            {formData.max_participants > meetingCap && (
               <div className="rounded-lg bg-red-50 border border-red-200 p-3">
                 <p className="text-xs text-red-800">
                   {t(
                     'ministryInteractiveMeetings',
                     'meetingCapBlockTip',
                     "Meetings are limited to {cap} participants — this can't be created as a meeting. For a larger audience, use the ministry's Webinars tab instead: it's built for that, with registration, reminders, Q&A, polls, and analytics this meeting mode doesn't have.",
-                  ).replace('{cap}', String(MEETING_PARTICIPANT_CAP))}
+                  ).replace('{cap}', String(meetingCap))}
                 </p>
               </div>
             )}

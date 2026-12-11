@@ -44,6 +44,10 @@ export interface MinistryPartnerPlan {
    *  livekit-token/index.ts, same for every tier). Repurposes the
    *  webinar_audience_cap column (2026-09-21). null = not shown. */
   participantCap: number | null;
+  /** Webinar attendees who watch live over WebRTC (the rest of
+   *  participantCap get the stream). ministry_partner_plans.webinar_live_seats
+   *  (0440). null = not set. */
+  liveSeats: number | null;
   /** Launch offer (0417) intro monthly price; null = no intro price. */
   introUsdPriceMonthly: number | null;
   introNgnPriceMonthly: number | null;
@@ -78,6 +82,7 @@ function mapPlanRow(row: Record<string, unknown>): MinistryPartnerPlan {
     memberOveragePriceUsd: row.member_overage_price_usd != null ? Number(row.member_overage_price_usd) : null,
     giftAidAddonPriceUsd: row.gift_aid_addon_price_usd != null ? Number(row.gift_aid_addon_price_usd) : null,
     participantCap: row.webinar_audience_cap != null ? Number(row.webinar_audience_cap) : null,
+    liveSeats: row.webinar_live_seats != null ? Number(row.webinar_live_seats) : null,
     introUsdPriceMonthly: row.intro_usd_price_monthly != null ? Number(row.intro_usd_price_monthly) : null,
     introNgnPriceMonthly: row.intro_ngn_price_monthly != null ? Number(row.intro_ngn_price_monthly) : null,
     hasStripeIntro: !!row.stripe_intro_coupon_id,
@@ -221,7 +226,7 @@ export async function openMinistryBillingPortal(ministryId: string): Promise<{ u
 
 export interface MinistryAddonCatalogItem {
   id: string;
-  addonType: 'storage_pack' | 'member_block' | 'gift_aid' | 'live_translation' | 'participant_block';
+  addonType: 'storage_pack' | 'member_block' | 'gift_aid' | 'live_translation' | 'participant_block' | 'large_audience';
   label: string;
   unitGb: number | null;
   unitMembers: number | null;
@@ -237,7 +242,7 @@ export interface MinistryAddonCatalogItem {
 
 export interface MinistryAddon {
   id: string;
-  addonType: 'storage_pack' | 'member_block' | 'gift_aid' | 'live_translation' | 'participant_block';
+  addonType: 'storage_pack' | 'member_block' | 'gift_aid' | 'live_translation' | 'participant_block' | 'large_audience';
   quantity: number;
   unitGb: number | null;
   unitMembers: number | null;
@@ -288,6 +293,35 @@ export function totalTranslationHoursPurchased(addons: MinistryAddon[]): number 
   return addons
     .filter((a) => a.addonType === 'live_translation')
     .reduce((sum, a) => sum + a.quantity * (a.unitHours ?? 0), 0);
+}
+
+/** Large Audience add-on (0440, 2026-12-11) — same numbers livekit-token
+ *  enforces: meetings up to 300, webinars 300 live / 500 total. */
+export const LARGE_AUDIENCE_LIMITS = { meetingCap: 300, liveSeats: 300, audienceCap: 500 } as const;
+/** Meeting cap on every plan without the add-on (livekit-token default). */
+export const BASE_MEETING_CAP = 150;
+
+export function hasLargeAudience(addons: MinistryAddon[]): boolean {
+  return addons.some((a) => a.addonType === 'large_audience');
+}
+
+/** A ministry's effective webinar audience (plan + Large Audience add-on),
+ *  for the "Your plan: X live / Y total" line in the webinar wizard. Same
+ *  rules as livekit-token's audienceLimitsFor. */
+export async function fetchMinistryAudience(
+  ministryId: string,
+  planSlug: string,
+): Promise<{ liveSeats: number | null; audienceCap: number | null; largeAudience: boolean }> {
+  const [{ plans }, { addons }] = await Promise.all([fetchMinistryPartnerPlans(), fetchMinistryAddons(ministryId)]);
+  const plan = plans.find((p) => p.slug === planSlug);
+  const large = hasLargeAudience(addons);
+  let liveSeats = plan?.liveSeats ?? null;
+  let audienceCap = plan?.participantCap ?? null;
+  if (large) {
+    liveSeats = Math.max(LARGE_AUDIENCE_LIMITS.liveSeats, liveSeats ?? 0);
+    audienceCap = Math.max(LARGE_AUDIENCE_LIMITS.audienceCap, audienceCap ?? 0);
+  }
+  return { liveSeats, audienceCap, largeAudience: large };
 }
 
 /** Sum of active participant_block add-on participants this ministry has

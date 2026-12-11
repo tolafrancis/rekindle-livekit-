@@ -12,7 +12,9 @@ import {
   fetchAddonCatalog,
   fetchMinistryAddons,
   purchaseAddon,
-  totalParticipantsPurchased,
+  hasLargeAudience,
+  LARGE_AUDIENCE_LIMITS,
+  BASE_MEETING_CAP,
   fetchLaunchOfferStatus,
   resolveIntroPrice,
   fetchMinistryIntroState,
@@ -47,7 +49,7 @@ const money = (amount: number, currency: string) =>
 // "500+"), plain for the two lower ones (Starter "100", Growth "150"). A
 // simple threshold rather than a per-slug list, so it stays correct if the
 // underlying numbers move later without a code change.
-const formatParticipantCap = (cap: number) => (cap >= 300 ? `${cap.toLocaleString()}+` : cap.toLocaleString());
+const formatParticipantCap = (cap: number) => cap.toLocaleString();
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -181,10 +183,16 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
   const cardCountry = (plan: MinistryPartnerPlan) => (isNigeria && !plan.paystackPlanCode ? 'US' : country);
   const hasStoragePack = myAddons.some((a) => a.addonType === 'storage_pack');
   const currentPlan = plans.find((p) => p.slug === currentSlug) ?? null;
-  const purchasedParticipants = totalParticipantsPurchased(myAddons);
-  const effectiveParticipantCap = currentPlan?.participantCap != null
-    ? currentPlan.participantCap + purchasedParticipants
-    : null;
+  // Audience limits (0440): the plan's webinar live seats / total, raised by
+  // the Large Audience add-on — the same numbers livekit-token enforces.
+  const largeAudience = hasLargeAudience(myAddons);
+  const effectiveLiveSeats = largeAudience
+    ? Math.max(LARGE_AUDIENCE_LIMITS.liveSeats, currentPlan?.liveSeats ?? 0)
+    : currentPlan?.liveSeats ?? null;
+  const effectiveParticipantCap = largeAudience
+    ? Math.max(LARGE_AUDIENCE_LIMITS.audienceCap, currentPlan?.participantCap ?? 0)
+    : currentPlan?.participantCap ?? null;
+  const effectiveMeetingCap = largeAudience ? LARGE_AUDIENCE_LIMITS.meetingCap : BASE_MEETING_CAP;
 
   // Launch offer: shown to ministries without a paid plan on monthly
   // billing. ministry-checkout makes the final eligibility check.
@@ -461,9 +469,17 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
               </CardHeader>
               <CardContent className="space-y-3">
                 {plan.participantCap != null && (
-                  <Badge variant="outline" className="font-normal">
-                    {formatParticipantCap(plan.participantCap)} participants
-                  </Badge>
+                  <div className="space-y-1 text-xs">
+                    <Badge variant="outline" className="font-normal">
+                      Webinars: {formatParticipantCap(plan.participantCap)} attendees
+                    </Badge>
+                    <p className="text-muted-foreground">
+                      {plan.liveSeats != null && plan.liveSeats < plan.participantCap
+                        ? `${formatParticipantCap(plan.liveSeats)} watch live, the rest on the stream (a few seconds behind).`
+                        : 'Everyone watches live.'}
+                      {` Meetings up to ${BASE_MEETING_CAP}.`}
+                    </p>
+                  </div>
                 )}
                 <ul className="space-y-1 text-sm text-muted-foreground">
                   {plan.features.map((f) => <li key={f}>• {f}</li>)}
@@ -477,7 +493,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
         })}
       </div>
       <p className="text-xs text-muted-foreground">
-        Participant caps apply across both Meetings and Webinars.
+        Need more? The Large Audience add-on raises webinars to {LARGE_AUDIENCE_LIMITS.audienceCap} attendees ({LARGE_AUDIENCE_LIMITS.liveSeats} live) and meetings to {LARGE_AUDIENCE_LIMITS.meetingCap} on any paid plan.
       </p>
       <p className="text-xs text-muted-foreground">
         Nigeria can pay in Naira via Paystack or in USD by card via Stripe; everywhere else pays in USD via Stripe or PayPal. Your plan activates
@@ -489,7 +505,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
           <CardHeader>
             <CardTitle className="text-base">Add-ons</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Extra storage, members, participants, or Live Translation hours on top of your plan. Billed monthly alongside your subscription.
+              Extra storage, members, a larger audience, or Live Translation hours on top of your plan. Billed monthly alongside your subscription.
             </p>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -508,9 +524,9 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
             )}
             {isPaid && effectiveParticipantCap != null && (
               <p className="text-xs text-muted-foreground rounded-md border border-dashed px-3 py-2">
-                Your current cap: <span className="font-medium text-foreground">{formatParticipantCap(effectiveParticipantCap)} participants</span>
-                {purchasedParticipants > 0 && ` (${formatParticipantCap(currentPlan!.participantCap!)} plan + ${purchasedParticipants} add-on)`}.
-                {' '}Participant add-ons stack on top of your plan's base limit — they don't replace it.
+                Your audience: <span className="font-medium text-foreground">webinars {formatParticipantCap(effectiveParticipantCap)} attendees
+                {effectiveLiveSeats != null && effectiveLiveSeats < effectiveParticipantCap ? ` (${formatParticipantCap(effectiveLiveSeats)} live, the rest on the stream)` : ''}, meetings up to {effectiveMeetingCap}</span>
+                {largeAudience ? ', with Large Audience.' : '.'}
               </p>
             )}
             {myAddons.length > 0 && (
@@ -521,6 +537,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
                       {a.addonType === 'storage_pack' ? `+${a.unitGb} GB storage`
                         : a.addonType === 'member_block' ? `+${a.unitMembers} members`
                         : a.addonType === 'participant_block' ? `+${a.unitParticipants} participants`
+                        : a.addonType === 'large_audience' ? `Large Audience: webinars ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live), meetings ${LARGE_AUDIENCE_LIMITS.meetingCap}`
                         : a.addonType === 'live_translation' ? `Live Translation, voice + captions, ${a.unitHours}h/month`
                         : 'Gift Aid & HMRC submission'}
                     </span>

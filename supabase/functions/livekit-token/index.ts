@@ -58,6 +58,57 @@ type Role = 'host' | 'co-host' | 'speaker' | 'attendee' | 'viewer';
 // attendance," not a fallback a plain meeting degrades into.)
 const MEETING_PARTICIPANT_CAP = 150;
 
+// Per-plan audience limits (2026-12-11, migration 0440). Read from the
+// ministry's active plan (ministry_partner_plans.webinar_live_seats /
+// webinar_audience_cap) plus the Large Audience add-on, which raises
+// meetings to 300 and webinars to 300 live / 500 total. Defaults (no plan
+// row found) are the old flat values, so a lookup failure never blocks.
+const LARGE_AUDIENCE = { meetingCap: 300, liveSeats: 300, audienceCap: 500 };
+interface AudienceLimits { meetingCap: number; liveSeats: number; audienceCap: number; largeAudience: boolean }
+
+async function audienceLimitsFor(
+  admin: ReturnType<typeof createClient>,
+  kind: string | undefined,
+  meetingId: string | undefined,
+): Promise<AudienceLimits> {
+  const limits: AudienceLimits = { meetingCap: MEETING_PARTICIPANT_CAP, liveSeats: WEBINAR_LIVE_WATCH_CAP, audienceCap: 0, largeAudience: false };
+  try {
+    const table = kind === 'ministry_webinar' ? 'ministry_webinars' : kind === 'ministry_meeting' ? 'ministry_video_meetings' : null;
+    if (!table || !meetingId) return limits;
+    const { data: row } = await admin.from(table).select('ministry_id').eq('id', meetingId).maybeSingle();
+    const ministryId = (row as { ministry_id?: string } | null)?.ministry_id;
+    if (!ministryId) return limits;
+    const [{ data: sub }, { data: addon }] = await Promise.all([
+      admin.from('ministry_subscriptions').select('plan_type')
+        .eq('ministry_id', ministryId).eq('status', 'active')
+        .order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      admin.from('ministry_addons').select('id')
+        .eq('ministry_id', ministryId).eq('addon_type', 'large_audience').eq('status', 'active')
+        .limit(1).maybeSingle(),
+    ]);
+    const planSlug = (sub as { plan_type?: string } | null)?.plan_type;
+    if (planSlug) {
+      const { data: plan } = await admin.from('ministry_partner_plans')
+        .select('meeting_participant_cap, webinar_live_seats, webinar_audience_cap')
+        .eq('slug', planSlug).maybeSingle();
+      const p = plan as { meeting_participant_cap?: number | null; webinar_live_seats?: number | null; webinar_audience_cap?: number | null } | null;
+      if (p?.meeting_participant_cap) limits.meetingCap = p.meeting_participant_cap;
+      if (p?.webinar_live_seats) limits.liveSeats = p.webinar_live_seats;
+      if (p?.webinar_audience_cap) limits.audienceCap = p.webinar_audience_cap;
+    }
+    if (addon) {
+      limits.largeAudience = true;
+      limits.meetingCap = Math.max(limits.meetingCap, LARGE_AUDIENCE.meetingCap);
+      limits.liveSeats = Math.max(limits.liveSeats, LARGE_AUDIENCE.liveSeats);
+      limits.audienceCap = Math.max(limits.audienceCap, LARGE_AUDIENCE.audienceCap);
+    }
+  } catch (e) {
+    console.error('[livekit-token] audience limits lookup failed, using defaults:', e);
+  }
+  if (limits.audienceCap && limits.audienceCap < limits.liveSeats) limits.audienceCap = limits.liveSeats;
+  return limits;
+}
+
 interface RequestBody {
   action?: 'token' | 'grant-publish' | 'delete-room' | 'create-room' | 'room-occupancy';
   roomName: string;
@@ -551,8 +602,9 @@ serve(async (req) => {
         ).length;
       } catch { /* room not up yet → 0 real participants */ }
 
-      if (realCount >= MEETING_PARTICIPANT_CAP) {
-        return json({ error: 'meeting_full' }, 403);
+      const { meetingCap } = await audienceLimitsFor(admin, body.context?.kind, body.context?.meetingId);
+      if (realCount >= meetingCap) {
+        return json({ error: 'meeting_full', cap: meetingCap }, 403);
       }
     }
 
@@ -570,7 +622,15 @@ serve(async (req) => {
           try { return !!JSON.parse(p.metadata || '{}').webinarWatch; } catch { return false; }
         }).length;
       } catch { /* room not up yet → nobody watching */ }
-      if (watching >= WEBINAR_LIVE_WATCH_CAP) return json({ error: 'webinar_live_full' }, 403);
+      // Live seats + total audience come from the ministry's plan and the
+      // Large Audience add-on. Past the live seats the client falls back to
+      // the stream; it uses audienceCap to show "This webinar is full" once
+      // the stream is full too (counted from realtime presence, client-side:
+      // stream viewers never touch LiveKit, so there is no server gate).
+      const lim = await audienceLimitsFor(admin, kind, body.context?.meetingId);
+      if (watching >= lim.liveSeats) {
+        return json({ error: 'webinar_live_full', liveSeats: lim.liveSeats, audienceCap: lim.audienceCap }, 403);
+      }
 
       const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
         identity: `${identity}-watch`,
