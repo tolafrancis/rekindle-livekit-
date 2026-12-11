@@ -261,7 +261,7 @@ function WebinarCard({ webinar, ministryId, isLeader, onEdit, onChanged, selecta
             handleCardOpen). Selection is opt-in and mutually exclusive with
             normal card actions — while picking webinars to bulk-delete,
             there's nothing else to do with an individual card here. */}
-        {!selectable && (
+        {!selectable && (<>
           {isLeader && isPast && webinar.enable_recording && webinar.status !== 'cancelled' && (
             <div onClick={(e) => e.stopPropagation()}>
               <ReplayVisibilitySelect webinarId={webinar.id} value={webinar.recording_visibility} label="Who can watch the replay" onSaved={onChanged} />
@@ -313,7 +313,7 @@ function WebinarCard({ webinar, ministryId, isLeader, onEdit, onChanged, selecta
               </Button>
             )}
           </div>
-        )}
+        </>)}
       </CardContent>
       {isLeader && isPast && (
         <WebinarAnalytics webinar={webinar} open={showAnalytics} onClose={() => setShowAnalytics(false)} />
