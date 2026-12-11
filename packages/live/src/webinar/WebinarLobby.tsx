@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@rekindle/ui/card';
 import { Button } from '@rekindle/ui/button';
 import { Badge } from '@rekindle/ui/badge';
-import { Loader2, Radio, Users, Calendar, Play } from 'lucide-react';
+import { Loader2, Radio, Users, Calendar, Play, CheckCircle2 } from 'lucide-react';
 import { toast } from '@rekindle/ui/toast-compat';
 import { formatMeetingTime } from '@rekindle/features/meetingTime';
 import RegisterMeetingButton from '../components/RegisterMeetingButton';
@@ -16,6 +16,20 @@ interface WebinarLobbyProps {
   onLive: () => void;
   /** Already registered (e.g. a guest who opened their personal link). */
   hideRegistration?: boolean;
+}
+
+/** What an attendee sees while the webinar hasn't started (2026-12-11: was a
+ *  bare "Waiting for the host to start the webinar…"). */
+function attendeeWaitingText(webinar: MinistryWebinar, registered: boolean): string {
+  if (webinar.status === 'backstage') {
+    return "The host is getting ready and the webinar will begin shortly. Keep this page open and you'll be let in automatically.";
+  }
+  const emailNote = registered ? ' Your join link is also in your email.' : '';
+  const start = webinar.scheduled_start_at ? new Date(webinar.scheduled_start_at) : null;
+  if (start && !isNaN(start.getTime()) && start.getTime() > Date.now()) {
+    return `The webinar begins on ${formatMeetingTime(webinar.scheduled_start_at!, webinar.timezone)}. Come back then, or keep this page open and you'll be let in automatically when it starts.${emailNote}`;
+  }
+  return `The webinar will begin shortly. Keep this page open and you'll be let in automatically as soon as it starts.${emailNote}`;
 }
 
 /** Pre-join screen — host/speaker get a "go live" prep screen, attendees get a
@@ -104,11 +118,12 @@ export function WebinarLobby({ webinar, role, onLive, hideRegistration = false }
               <Calendar className="h-4 w-4" /> {formatMeetingTime(webinar.scheduled_start_at, webinar.timezone)}
             </p>
           )}
-          <p className="text-sm text-gray-500">
-            {webinar.status === 'backstage'
-              ? "The host is getting ready. You'll be let in as soon as the webinar goes live…"
-              : 'Waiting for the host to start the webinar…'}
-          </p>
+          {hideRegistration && webinar.status !== 'backstage' && (
+            <p className="text-base font-semibold text-green-700 flex items-center justify-center gap-2">
+              <CheckCircle2 className="h-5 w-5" /> You're registered!
+            </p>
+          )}
+          <p className="text-sm text-gray-500">{attendeeWaitingText(webinar, hideRegistration)}</p>
           {webinar.registration_required && !hideRegistration && (
             <RegisterMeetingButton
               meetingId={webinar.id} meetingKind="webinar" meetingTitle={webinar.title}
