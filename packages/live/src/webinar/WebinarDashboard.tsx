@@ -12,11 +12,10 @@ import { toast } from '@rekindle/ui/toast-compat';
 import { supabase } from '@rekindle/supabase';
 import { Checkbox } from '@rekindle/ui/checkbox';
 import { formatMeetingTime } from '@rekindle/features/meetingTime';
-import { publicAppOrigin } from '@rekindle/features/liveShare';
 import { LinkQrButton } from '../components/LinkQrButton';
 import RegisterMeetingButton from '../components/RegisterMeetingButton';
 import { MeetingParticipantsPanel } from '../components/MeetingParticipantsPanel';
-import { listMinistryWebinars, openWebinarBackstage, type MinistryWebinar, type WebinarStatus } from './webinarControl';
+import { listMinistryWebinars, openWebinarBackstage, webinarJoinLink, type MinistryWebinar, type WebinarStatus } from './webinarControl';
 import { CreateWebinarWizard } from './CreateWebinarWizard';
 import { WebinarAnalytics } from './WebinarAnalytics';
 import { useViewHistory } from '@rekindle/features/hooks/useViewHistory';
@@ -125,7 +124,7 @@ function WebinarCard({ webinar, ministryId, isLeader, onEdit, onChanged, selecta
     }
   };
   const copyLink = async () => {
-    const link = `${publicAppOrigin()}/ministry/${ministryId}/webinar/${webinar.id}`;
+    const link = webinarJoinLink(webinar);
     await navigator.clipboard.writeText(link);
     toast.success('Webinar link copied');
   };
@@ -265,7 +264,7 @@ function WebinarCard({ webinar, ministryId, isLeader, onEdit, onChanged, selecta
             <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); copyLink(); }} title="Copy link">
               <Copy className="h-3.5 w-3.5" />
             </Button>
-            <LinkQrButton url={`${publicAppOrigin()}/ministry/${ministryId}/webinar/${webinar.id}`} title={webinar.title} />
+            <LinkQrButton url={webinarJoinLink(webinar)} title={webinar.title} />
             {isLeader && isMutable && (
               <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); onEdit(webinar); }} title="Edit">
                 <Pencil className="h-3.5 w-3.5" />
