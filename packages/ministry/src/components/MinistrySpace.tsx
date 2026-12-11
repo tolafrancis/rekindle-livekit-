@@ -1229,8 +1229,11 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
     try { sessionStorage.setItem(laterKey, '1'); } catch { /* storage blocked: ask again on reload */ }
     setMenuSetupLater(true);
   };
+  // The member menu is "what your members see": leaders and admins keep every
+  // screen their plan includes, so a preset that hides e.g. Webinars from
+  // members can't take the leader's own way in to host one (2026-12-11).
   const isMenuItemHidden = (groupId: string, childId?: string) =>
-    groupId !== 'settings' && (memberMenuHidden.has(groupKey(groupId)) || (!!childId && memberMenuHidden.has(`${groupId}.${childId}`)));
+    !canManageMinistry && groupId !== 'settings' && (memberMenuHidden.has(groupKey(groupId)) || (!!childId && memberMenuHidden.has(`${groupId}.${childId}`)));
   const MENU_GROUPS: NavGroup[] = ALL_GROUPS
     .filter((g) => !isMenuItemHidden(g.id))
     .map((g) => (g.children ? { ...g, children: g.children.filter((c) => !isMenuItemHidden(g.id, c.id)) } : g));
