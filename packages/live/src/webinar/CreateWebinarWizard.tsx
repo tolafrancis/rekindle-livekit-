@@ -17,7 +17,8 @@ import { supabase } from '@rekindle/supabase';
 import { useAuth } from '@rekindle/features/AuthContext';
 import { zonedWallTimeToUtcISO, utcISOToZonedInputValue, guessUserTimeZone, commonTimeZones } from '@rekindle/features/meetingTime';
 import { getMinistryEntitlements } from '@rekindle/auth/ministryEntitlements';
-import { createWebinarSpeaker, type MinistryWebinar } from './webinarControl';
+import { createWebinarSpeaker, saveWebinarCohostLink, type MinistryWebinar } from './webinarControl';
+import { WebinarCohostLinkSection } from './WebinarCohostLinkSection';
 import { CAPTION_LANGUAGES } from '../captionLanguages';
 
 interface CreateWebinarWizardProps {
@@ -108,6 +109,8 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
   const [speakers, setSpeakers] = useState<DraftSpeaker[]>([]);
   const [newSpeakerEmail, setNewSpeakerEmail] = useState('');
   const [newSpeakerName, setNewSpeakerName] = useState('');
+  // Create mode: co-host link made before the webinar exists, saved with it.
+  const [pendingCohostToken, setPendingCohostToken] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen || !user?.id) return;
@@ -139,6 +142,7 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
       setEnableChat(true); setEnableQA(true); setEnablePolls(true);
       setRecordingVisibility('private');
       setSpeakers([]);
+      setPendingCohostToken(null);
       return;
     }
     setStartMode(webinar.scheduled_start_at ? 'schedule' : 'now');
@@ -253,6 +257,15 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
 
       for (const s of speakers) {
         await createWebinarSpeaker({ webinarId: data.id, invitedEmail: s.email, invitedName: s.name || null, role: s.role });
+      }
+
+      if (pendingCohostToken) {
+        try {
+          await saveWebinarCohostLink(data.id, pendingCohostToken, user.id);
+        } catch (linkErr) {
+          console.error('[CreateWebinarWizard] co-host link save failed:', linkErr);
+          toast.error("Webinar saved, but the co-host link didn't. Open Edit to make a new one.");
+        }
       }
 
       // Saving never navigates anywhere (2026-09-21, superseding the previous
@@ -494,6 +507,14 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
               </div>
             )}
           </div>
+
+          <WebinarCohostLinkSection
+            webinarId={webinar?.id ?? null}
+            userId={user?.id ?? null}
+            webinarTitle={title}
+            pendingToken={pendingCohostToken}
+            onPendingTokenChange={setPendingCohostToken}
+          />
 
           {/* sticky (2026-09-22, real report: "can no longer see the Save
               button, it's not scrolling downward") — the form grew taller
