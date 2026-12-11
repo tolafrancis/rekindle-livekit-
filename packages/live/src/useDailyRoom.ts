@@ -751,11 +751,11 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
         }
         if (data?.error) {
           // Meeting participant cap (2026-09-21) — a plain "meeting is full"
-          // rejection, no fallback of any kind. A meeting expecting 100+
+          // rejection, no fallback of any kind. A meeting expecting 150+
           // attendees should have been created as a Webinar instead (see the
           // creation-time block + the in-meeting tip that both point hosts
           // there ahead of time).
-          if (data.error === 'meeting_full') throw new Error('This meeting is full (100 participants) — create a Webinar for larger audiences.');
+          if (data.error === 'meeting_full') throw new Error('This meeting is full (150 participants) — create a Webinar for larger audiences.');
           const friendly: Record<string, string> = {
             locked: 'This meeting is locked',
             not_entitled: "You don't have access to this meeting.",

@@ -104,7 +104,7 @@ import { confirmAction } from '@rekindle/ui/confirm-dialog';
 // variation. A host expecting more must create a Webinar instead (its own,
 // separate product with its own, much larger audience cap — audience never
 // touches LiveKit there, so it isn't this same cost/capacity constraint).
-const MEETING_PARTICIPANT_CAP = 100;
+const MEETING_PARTICIPANT_CAP = 150;
 
 // Minutes -> a trimmed hours string for the free-tier notice (e.g. 90 -> "1.5", 600 -> "10").
 const formatHours = (minutes: number): string => {

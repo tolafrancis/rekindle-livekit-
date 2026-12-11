@@ -45,17 +45,18 @@ const corsHeaders = {
 
 type Role = 'host' | 'co-host' | 'speaker' | 'attendee' | 'viewer';
 
+// Raised 100 → 150 on 2026-12-11.
 // Meeting participant cap (2026-09-21): a flat, platform-wide ceiling on real
 // LiveKit participants any single ministry meeting may ever have. A meeting
 // expecting more than this must be created as a Webinar instead — enforced
 // at creation time in the UI (CreateMeetingForm) and, authoritatively, here
-// at token-issuance. No fallback of any kind past this cap: the 101st join
+// at token-issuance. No fallback of any kind past this cap: the 151st join
 // is simply denied with 'meeting_full', not redirected anywhere. (An earlier
 // version of this reactively redirected overflow joiners to an HLS stream of
 // the meeting — removed 2026-09-21: too fragile in practice or a real broadcast
-// event, and the product decision is now "Webinar is the only path for 100+
+// event, and the product decision is now "Webinar is the only path for 150+
 // attendance," not a fallback a plain meeting degrades into.)
-const MEETING_PARTICIPANT_CAP = 100;
+const MEETING_PARTICIPANT_CAP = 150;
 
 interface RequestBody {
   action?: 'token' | 'grant-publish' | 'delete-room' | 'create-room' | 'room-occupancy';
