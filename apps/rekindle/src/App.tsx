@@ -163,6 +163,7 @@ const App = () => {
                   <Route path="/ministry/:ministryId/webinar/:webinarId" element={<WebinarJoinShim />} />
                   <Route path="/webinar-invite/:token" element={<WebinarSpeakerInviteShim />} />
                   <Route path="/webinar-cohost/:token" element={<WebinarSpeakerInviteShim kind="cohost" />} />
+                  <Route path="/c/:token" element={<WebinarSpeakerInviteShim kind="cohost" />} />
 
                   {/* Public live-broadcast watch link (channel Share builds /channels/:id).
                       Renders LiveChannelViewer directly — guests can watch without signing in. */}

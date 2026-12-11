@@ -5,7 +5,7 @@ import { Label } from '@rekindle/ui/label';
 import { toast } from '@rekindle/ui/toast-compat';
 import { Copy, Link2, Loader2, MessageCircle, RefreshCw, Share2, X } from 'lucide-react';
 import {
-  webinarCohostLinkUrl, getWebinarCohostLink, saveWebinarCohostLink, deleteWebinarCohostLink,
+  webinarCohostLinkUrl, newWebinarCohostCode, getWebinarCohostLink, saveWebinarCohostLink, deleteWebinarCohostLink,
 } from './webinarControl';
 
 interface WebinarCohostLinkSectionProps {
@@ -16,10 +16,6 @@ interface WebinarCohostLinkSectionProps {
   /** Create mode only: the token the wizard saves along with the new webinar. */
   pendingToken: string | null;
   onPendingTokenChange: (token: string | null) => void;
-}
-
-function newToken(): string {
-  return crypto.randomUUID();
 }
 
 /** "Co-host invite link" block in CreateWebinarWizard: a link the host can
@@ -51,7 +47,7 @@ export function WebinarCohostLinkSection({
   const shareText = `You're invited to co-host "${webinarTitle || 'our webinar'}". Open this link to join as a co-host: ${url}`;
 
   const create = async () => {
-    const t = newToken();
+    const t = newWebinarCohostCode();
     if (!isSaved) { onPendingTokenChange(t); return; }
     setBusy(true);
     try {

@@ -201,23 +201,38 @@ export async function createWebinarSpeaker(params: {
 // attendee-readable ministry_webinars row). Opening it and signing in makes
 // that person a confirmed co-host (accept_webinar_cohost_link).
 
-export function webinarCohostLinkUrl(token: string): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://rekindlebc.com';
-  return `${origin}/webinar-cohost/${token}`;
+/** Short code in the meeting-link format (abc-defg-hij, see 0408). */
+export function newWebinarCohostCode(): string {
+  const alphabet = 'abcdefghijkmnopqrstuvwxyz'; // no "l" (reads as 1/I)
+  const bytes = new Uint8Array(10);
+  crypto.getRandomValues(bytes);
+  const c = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+  return `${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`;
 }
 
-/** The webinar's current co-host link token, or null when it's turned off. */
+/** Short link like meeting links: https://rekindlebc.com/c/abc-defg-hij */
+export function webinarCohostLinkUrl(code: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://rekindlebc.com';
+  return `${origin}/c/${code}`;
+}
+
+/** The webinar's current co-host link code, or null when it's turned off. */
 export async function getWebinarCohostLink(webinarId: string): Promise<string | null> {
   const { data, error } = await supabase
-    .from('webinar_cohost_links').select('token').eq('webinar_id', webinarId).maybeSingle();
+    .from('webinar_cohost_links').select('code').eq('webinar_id', webinarId).maybeSingle();
   if (error) { console.error('[webinarControl] getWebinarCohostLink failed:', error.message); return null; }
-  return (data as { token: string } | null)?.token ?? null;
+  return (data as { code: string } | null)?.code ?? null;
 }
 
 /** Creates the link, or replaces it with a new one (the old link stops working). */
-export async function saveWebinarCohostLink(webinarId: string, token: string, userId?: string | null): Promise<void> {
+export async function saveWebinarCohostLink(webinarId: string, code: string, userId?: string | null): Promise<void> {
   const { error } = await supabase.from('webinar_cohost_links').upsert(
-    { webinar_id: webinarId, token, created_by: userId ?? null, created_at: new Date().toISOString() },
+    {
+      webinar_id: webinarId, code,
+      // Rotated too, so an older /webinar-cohost/<uuid> link stops working on reset.
+      token: crypto.randomUUID(),
+      created_by: userId ?? null, created_at: new Date().toISOString(),
+    },
     { onConflict: 'webinar_id' },
   );
   if (error) throw new Error(error.message);

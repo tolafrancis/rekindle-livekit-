@@ -13,6 +13,7 @@ import { supabase } from '@rekindle/supabase';
 import { Checkbox } from '@rekindle/ui/checkbox';
 import { formatMeetingTime } from '@rekindle/features/meetingTime';
 import { publicAppOrigin } from '@rekindle/features/liveShare';
+import { LinkQrButton } from '../components/LinkQrButton';
 import RegisterMeetingButton from '../components/RegisterMeetingButton';
 import { MeetingParticipantsPanel } from '../components/MeetingParticipantsPanel';
 import { listMinistryWebinars, openWebinarBackstage, type MinistryWebinar, type WebinarStatus } from './webinarControl';
@@ -264,6 +265,7 @@ function WebinarCard({ webinar, ministryId, isLeader, onEdit, onChanged, selecta
             <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); copyLink(); }} title="Copy link">
               <Copy className="h-3.5 w-3.5" />
             </Button>
+            <LinkQrButton url={`${publicAppOrigin()}/ministry/${ministryId}/webinar/${webinar.id}`} title={webinar.title} />
             {isLeader && isMutable && (
               <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); onEdit(webinar); }} title="Edit">
                 <Pencil className="h-3.5 w-3.5" />
