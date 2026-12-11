@@ -29,7 +29,11 @@ export interface WebinarPoll {
  *  through the cast_poll_vote() RPC (see migration 0357) rather than direct
  *  inserts, since webinar_poll_votes has no client insert policy — the RPC is
  *  what atomically enforces "poll is open" + single-vs-multiple-choice. */
-export function useWebinarPolls(webinarId: string, userId: string, isHost: boolean) {
+export function useWebinarPolls(
+  webinarId: string, userId: string, isHost: boolean,
+  /** Registered guest's ?tk= token (0442): votes through guest_webinar_vote. */
+  guestToken?: string | null,
+) {
   const [polls, setPolls] = useState<WebinarPoll[]>([]);
   const [myVotes, setMyVotes] = useState<Map<string, Set<string>>>(new Map());
 
@@ -57,9 +61,15 @@ export function useWebinarPolls(webinarId: string, userId: string, isHost: boole
   }, [webinarId]);
 
   const loadMyVotes = useCallback(async () => {
-    if (!userId) return;
+    if (!userId && !guestToken) return;
     try {
-      const { data } = await supabase.from('webinar_poll_votes').select('poll_id, option_id').eq('user_id', userId);
+      let data: unknown[] | null;
+      if (guestToken) {
+        const { data: st } = await supabase.rpc('guest_webinar_my_state', { p_token: guestToken });
+        data = ((st as any)?.votes ?? []) as unknown[];
+      } else {
+        ({ data } = await supabase.from('webinar_poll_votes').select('poll_id, option_id').eq('user_id', userId));
+      }
       const next = new Map<string, Set<string>>();
       for (const v of (data ?? []) as { poll_id: string; option_id: string }[]) {
         if (!next.has(v.poll_id)) next.set(v.poll_id, new Set());
@@ -69,7 +79,7 @@ export function useWebinarPolls(webinarId: string, userId: string, isHost: boole
     } catch {
       setMyVotes(new Map());
     }
-  }, [userId]);
+  }, [userId, guestToken]);
 
   useEffect(() => {
     if (!webinarId) return;
@@ -135,7 +145,9 @@ export function useWebinarPolls(webinarId: string, userId: string, isHost: boole
   }, [isHost, load]);
 
   const vote = useCallback(async (pollId: string, optionIds: string[]) => {
-    const { error } = await supabase.rpc('cast_poll_vote', { p_poll_id: pollId, p_option_ids: optionIds });
+    const { error } = guestToken
+      ? await supabase.rpc('guest_webinar_vote', { p_token: guestToken, p_poll_id: pollId, p_option_ids: optionIds })
+      : await supabase.rpc('cast_poll_vote', { p_poll_id: pollId, p_option_ids: optionIds });
     if (error) {
       console.error('[useWebinarPolls] vote failed:', error.message);
       toast.error(`Couldn't submit your vote: ${error.message}`);
@@ -144,7 +156,7 @@ export function useWebinarPolls(webinarId: string, userId: string, isHost: boole
     await loadMyVotes();
     load();
     return true;
-  }, [loadMyVotes, load]);
+  }, [guestToken, loadMyVotes, load]);
 
   const activePoll = polls.find((p) => p.status === 'open') ?? null;
   const pastPolls = polls.filter((p) => p.status === 'closed');

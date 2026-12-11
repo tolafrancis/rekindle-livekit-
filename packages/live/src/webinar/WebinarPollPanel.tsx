@@ -7,6 +7,8 @@ import { useWebinarPolls, type WebinarPoll } from './useWebinarPolls';
 interface WebinarPollPanelProps {
   webinarId: string;
   userId: string;
+  /** Registered guest's ?tk= token (no account). */
+  guestToken?: string | null;
 }
 
 function ResultBars({ poll }: { poll: WebinarPoll }) {
@@ -82,8 +84,8 @@ function PollCard({ poll, userId, vote, myVotes, interactive }: {
 /** Attendee-facing polls: the active poll as radio/checkbox (results hidden
  *  until you vote, to avoid biasing later voters), plus past closed polls
  *  below it showing final results. */
-export function WebinarPollPanel({ webinarId, userId }: WebinarPollPanelProps) {
-  const { activePoll, pastPolls, myVotes, vote } = useWebinarPolls(webinarId, userId, false);
+export function WebinarPollPanel({ webinarId, userId, guestToken }: WebinarPollPanelProps) {
+  const { activePoll, pastPolls, myVotes, vote } = useWebinarPolls(webinarId, userId, false, guestToken);
 
   if (!activePoll && pastPolls.length === 0) {
     return (

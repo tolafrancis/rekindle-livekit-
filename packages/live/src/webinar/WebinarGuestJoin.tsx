@@ -48,7 +48,7 @@ interface Props {
 
 type GuestState =
   | { kind: 'form' }
-  | { kind: 'in'; id: string; name: string }
+  | { kind: 'in'; id: string; name: string; token?: string }
   | { kind: 'pending' }
   | { kind: 'declined' }
   | { kind: 'resent'; email: string };
@@ -82,7 +82,7 @@ export function WebinarGuestJoin({ webinarId, onSignIn, onHome }: Props) {
     const reg = await getWebinarRegistrationByToken(token);
     if (!reg || reg.webinar_id !== webinarId) return false;
     store('local', tokenKey(webinarId), token);
-    if (reg.status === 'registered') { setState({ kind: 'in', id: reg.registration_id, name: reg.display_name }); return true; }
+    if (reg.status === 'registered') { setState({ kind: 'in', id: reg.registration_id, name: reg.display_name, token }); return true; }
     if (reg.status === 'pending') { setState({ kind: 'pending' }); return true; }
     if (reg.status === 'declined') { setState({ kind: 'declined' }); return true; }
     return false; // cancelled → register again
@@ -165,7 +165,7 @@ export function WebinarGuestJoin({ webinarId, onSignIn, onHome }: Props) {
   }
 
   if (ENDED_STATUSES.has(webinar.status)) {
-    return <WebinarEndScreen webinar={webinar} onHome={onHome} />;
+    return <WebinarEndScreen webinar={webinar} onHome={onHome} guestToken={new URLSearchParams(window.location.search).get('tk') || store('local', tokenKey(webinarId))} />;
   }
 
   if (state.kind === 'in') {
@@ -186,6 +186,8 @@ export function WebinarGuestJoin({ webinarId, onSignIn, onHome }: Props) {
           userId={state.id}
           userName={state.name}
           isGuest
+          onSignIn={onSignIn}
+          guestToken={state.token ?? null}
           onEnded={reloadWebinar}
           onLeave={onHome}
           onPromoted={() => { /* guests can't be promoted */ }}

@@ -357,12 +357,32 @@ serve(async (req) => {
             shouldExpose = (w as { enable_recording?: boolean } | null)?.enable_recording !== false;
           }
           if (shouldExpose) {
+            // Webinars (2026-12-11, 0441): the replay URL stays in
+            // livekit_recordings and is handed out by webinar-registration's
+            // 'replay' action after the host's visibility check, so it is not
+            // copied onto the client-readable row, and the live manifest
+            // (same folder) is cleared too.
+            const isWebinar = rec.kind === 'webinar';
+            const isAudienceStream = !!rec.playback_url?.includes('/broadcasts/');
             await admin.from(rec.meeting_table).update({
-              recording_url: rec.playback_url,
+              ...(isWebinar ? (isAudienceStream ? { hls_playback_url: null } : {}) : { recording_url: rec.playback_url }),
               recording_status: 'completed',
               recording_duration_seconds: duration,
               recording_ended_at: new Date().toISOString(),
             }).eq('id', rec.meeting_id);
+            // "The replay is ready" email, when the host already allowed it.
+            if (isWebinar) {
+              await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/webinar-registration`, {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ action: 'notify-replay', webinarId: rec.meeting_id }),
+              }).catch((e) => console.error('[livekit-webhook] notify-replay failed:', (e as Error).message));
+            }
+          } else if (rec.kind === 'webinar' && rec.playback_url?.includes('/broadcasts/')) {
+            await admin.from(rec.meeting_table).update({ hls_playback_url: null }).eq('id', rec.meeting_id);
           }
         }
 

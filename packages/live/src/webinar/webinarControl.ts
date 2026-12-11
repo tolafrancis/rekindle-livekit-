@@ -16,6 +16,22 @@ export type WebinarStatus =
   | 'draft' | 'scheduled' | 'registration_open' | 'starting_soon' | 'backstage'
   | 'live' | 'ending' | 'ended' | 'recording_processing' | 'completed' | 'cancelled';
 
+/** Who may watch a webinar's replay (migration 0441). */
+export type WebinarReplayVisibility = 'hosts' | 'attendees' | 'members' | 'public';
+
+export const REPLAY_VISIBILITY_OPTIONS: { value: WebinarReplayVisibility; label: string; hint: string }[] = [
+  { value: 'hosts', label: 'Hosts only', hint: 'Host, co-hosts and ministry admins' },
+  { value: 'attendees', label: 'Attendees', hint: 'People who registered or joined' },
+  { value: 'members', label: 'Members', hint: 'Attendees plus all ministry members (Recordings tab)' },
+  { value: 'public', label: 'Public', hint: 'Anyone with the webinar link, including guests' },
+];
+
+/** Old rows/clients may still say private/public. */
+export function normalizeReplayVisibility(v: string | null | undefined): WebinarReplayVisibility {
+  if (v === 'attendees' || v === 'members' || v === 'public' || v === 'hosts') return v;
+  return 'hosts';
+}
+
 export type WebinarSpeakerRole = 'host' | 'co-host' | 'speaker';
 export type WebinarSpeakerStatus = 'invited' | 'confirmed' | 'declined' | 'removed';
 
@@ -53,7 +69,9 @@ export interface MinistryWebinar {
   recording_duration_seconds: number | null;
   recording_started_at: string | null;
   recording_ended_at: string | null;
-  recording_visibility: 'public' | 'private';
+  recording_visibility: WebinarReplayVisibility;
+  /** Set once the "replay is ready" email went out (0441). */
+  replay_notified_at?: string | null;
   attendee_count: number;
   started_at: string | null;
   ended_at: string | null;
@@ -454,4 +472,41 @@ export async function getWebinarRegistrationByToken(token: string): Promise<Webi
   if (error) { console.error('[webinarControl] token lookup failed:', error.message); return null; }
   const row = Array.isArray(data) ? data[0] : data;
   return (row as WebinarGuestRegistration) ?? null;
+}
+
+export interface WebinarReplayInfo {
+  status: 'ready' | 'processing' | 'none' | 'not_allowed';
+  url?: string | null;
+  visibility: WebinarReplayVisibility;
+  canManage: boolean;
+}
+
+/** The webinar's replay, if this viewer may watch it (checked server-side).
+ *  Guests pass their personal ?tk= token. */
+export async function getWebinarReplay(webinarId: string, token?: string | null): Promise<WebinarReplayInfo | null> {
+  const { data, error } = await supabase.functions.invoke('webinar-registration', {
+    body: { action: 'replay', webinarId, token: token ?? undefined },
+  });
+  if (error || (data as any)?.error) {
+    console.error('[webinarControl] replay lookup failed:', error?.message ?? (data as any)?.error);
+    return null;
+  }
+  return data as WebinarReplayInfo;
+}
+
+/** Host/co-host/admin: change who can watch the replay. Emails attendees
+ *  "the replay is ready" the first time it opens up past hosts (once). */
+export async function setWebinarReplayVisibility(webinarId: string, visibility: WebinarReplayVisibility): Promise<void> {
+  const { error } = await supabase.from('ministry_webinars').update({ recording_visibility: visibility }).eq('id', webinarId);
+  if (error) throw error;
+  if (visibility !== 'hosts') await notifyWebinarReplay(webinarId);
+}
+
+/** Sends the one-time "replay is ready" email if the replay exists and isn't
+ *  hosts-only. Safe to call more than once. */
+export async function notifyWebinarReplay(webinarId: string): Promise<void> {
+  const { error } = await supabase.functions.invoke('webinar-registration', {
+    body: { action: 'notify-replay', webinarId },
+  });
+  if (error) console.error('[webinarControl] notify-replay failed:', error.message);
 }

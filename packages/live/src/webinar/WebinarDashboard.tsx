@@ -15,7 +15,11 @@ import { formatMeetingTime } from '@rekindle/features/meetingTime';
 import { LinkQrButton } from '../components/LinkQrButton';
 import RegisterMeetingButton from '../components/RegisterMeetingButton';
 import { MeetingParticipantsPanel } from '../components/MeetingParticipantsPanel';
-import { listMinistryWebinars, openWebinarBackstage, webinarJoinLink, type MinistryWebinar, type WebinarStatus } from './webinarControl';
+import {
+  listMinistryWebinars, openWebinarBackstage, webinarJoinLink, normalizeReplayVisibility,
+  type MinistryWebinar, type WebinarStatus,
+} from './webinarControl';
+import { ReplayVisibilitySelect } from './ReplayVisibilitySelect';
 import { CreateWebinarWizard } from './CreateWebinarWizard';
 import { WebinarAnalytics } from './WebinarAnalytics';
 import { useViewHistory } from '@rekindle/features/hooks/useViewHistory';
@@ -153,6 +157,7 @@ function WebinarCard({ webinar, ministryId, isLeader, onEdit, onChanged, selecta
         is_public: webinar.is_public,
         access_level: webinar.access_level,
         enable_recording: webinar.enable_recording,
+        recording_visibility: normalizeReplayVisibility(webinar.recording_visibility),
         enable_chat: webinar.enable_chat,
         enable_qa: webinar.enable_qa,
         enable_polls: webinar.enable_polls,
@@ -256,7 +261,12 @@ function WebinarCard({ webinar, ministryId, isLeader, onEdit, onChanged, selecta
             handleCardOpen). Selection is opt-in and mutually exclusive with
             normal card actions — while picking webinars to bulk-delete,
             there's nothing else to do with an individual card here. */}
-        {!selectable && (
+        {!selectable && (<>
+          {isLeader && isPast && webinar.enable_recording && webinar.status !== 'cancelled' && (
+            <div onClick={(e) => e.stopPropagation()}>
+              <ReplayVisibilitySelect webinarId={webinar.id} value={webinar.recording_visibility} label="Who can watch the replay" onSaved={onChanged} />
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 pt-1">
             <Button size="sm" className="flex-1 bg-purple-600 hover:bg-purple-700" onClick={(e) => { e.stopPropagation(); handleCardOpen(); }}>
               {isLive ? <><Play className="h-3.5 w-3.5 mr-1" /> Join</> : isLeader ? 'Manage Webinar' : 'View'}
@@ -303,7 +313,7 @@ function WebinarCard({ webinar, ministryId, isLeader, onEdit, onChanged, selecta
               </Button>
             )}
           </div>
-        )}
+        </>)}
       </CardContent>
       {isLeader && isPast && (
         <WebinarAnalytics webinar={webinar} open={showAnalytics} onClose={() => setShowAnalytics(false)} />

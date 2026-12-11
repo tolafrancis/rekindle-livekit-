@@ -9,13 +9,15 @@ interface WebinarQAPanelProps {
   webinarId: string;
   userId: string;
   userName: string;
+  /** Registered guest's ?tk= token (no account). */
+  guestToken?: string | null;
 }
 
 /** Attendee-facing Q&A: ask a question, browse the approved/answered queue,
  *  upvote. Pending/rejected questions only render for their own asker (RLS
  *  already limits what useWebinarQuestions loads). */
-export function WebinarQAPanel({ webinarId, userId, userName }: WebinarQAPanelProps) {
-  const qa = useWebinarQuestions(webinarId, userId, userName, false);
+export function WebinarQAPanel({ webinarId, userId, userName, guestToken }: WebinarQAPanelProps) {
+  const qa = useWebinarQuestions(webinarId, userId, userName, false, guestToken);
   const [draft, setDraft] = useState('');
 
   const handleAsk = () => {
@@ -66,6 +68,7 @@ export function WebinarQAPanel({ webinarId, userId, userName }: WebinarQAPanelPr
                   )}
                   <button
                     onClick={() => qa.toggleUpvote(q.id)}
+                    disabled={!qa.canUpvote}
                     className={`flex items-center gap-1 text-xs rounded-full px-2 py-0.5 ${
                       qa.myVoteIds.has(q.id) ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
                     }`}

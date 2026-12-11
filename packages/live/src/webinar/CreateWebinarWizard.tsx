@@ -18,7 +18,11 @@ import { useAuth } from '@rekindle/features/AuthContext';
 import { zonedWallTimeToUtcISO, utcISOToZonedInputValue, guessUserTimeZone, commonTimeZones } from '@rekindle/features/meetingTime';
 import { getMinistryEntitlements } from '@rekindle/auth/ministryEntitlements';
 import { fetchMinistryAudience, LARGE_AUDIENCE_LIMITS } from '@rekindle/features/ministryBilling';
-import { createWebinarSpeaker, saveWebinarCohostLink, type MinistryWebinar } from './webinarControl';
+import {
+  createWebinarSpeaker, saveWebinarCohostLink, notifyWebinarReplay, normalizeReplayVisibility,
+  type MinistryWebinar, type WebinarReplayVisibility,
+} from './webinarControl';
+import { ReplayVisibilityField } from './ReplayVisibilitySelect';
 import { WebinarCohostLinkSection } from './WebinarCohostLinkSection';
 import { CAPTION_LANGUAGES } from '../captionLanguages';
 
@@ -104,7 +108,7 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
   const [enableChat, setEnableChat] = useState(true);
   const [enableQA, setEnableQA] = useState(true);
   const [enablePolls, setEnablePolls] = useState(true);
-  const [recordingVisibility, setRecordingVisibility] = useState<'public' | 'private'>('private');
+  const [recordingVisibility, setRecordingVisibility] = useState<WebinarReplayVisibility>('hosts');
   const [defaultLanguage, setDefaultLanguage] = useState('en');
   const [captionLanguage, setCaptionLanguage] = useState('en');
   const [speakers, setSpeakers] = useState<DraftSpeaker[]>([]);
@@ -144,7 +148,7 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
       setIsPublic(false); setRegistrationRequired(false); setRequireApproval(false); setEnableRecording(true);
       setEnableCaptions(true); setEnableTranslation(false); setDefaultLanguage('en'); setCaptionLanguage('en');
       setEnableChat(true); setEnableQA(true); setEnablePolls(true);
-      setRecordingVisibility('private');
+      setRecordingVisibility('hosts');
       setSpeakers([]);
       setPendingCohostToken(null);
       return;
@@ -167,7 +171,7 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
     setEnableChat(webinar.enable_chat);
     setEnableQA(webinar.enable_qa);
     setEnablePolls(webinar.enable_polls);
-    setRecordingVisibility(webinar.recording_visibility ?? 'private');
+    setRecordingVisibility(normalizeReplayVisibility(webinar.recording_visibility));
     setDefaultLanguage(webinar.default_language);
   }, [isOpen, webinar]);
 
@@ -238,6 +242,9 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
         for (const s of speakers) {
           await createWebinarSpeaker({ webinarId: webinar.id, invitedEmail: s.email, invitedName: s.name || null, role: s.role });
         }
+
+        // Opening an ended webinar's replay up: one-time "replay is ready" email.
+        if (recordingVisibility !== 'hosts') void notifyWebinarReplay(webinar.id);
 
         toast.success('Webinar updated');
         onSuccess(data as MinistryWebinar);
@@ -448,16 +455,7 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
               <Switch checked={enableRecording} onCheckedChange={setEnableRecording} />
             </div>
             {enableRecording && (
-              <div className="space-y-1">
-                <Label className="text-xs">Recording visibility</Label>
-                <Select value={recordingVisibility} onValueChange={(v) => setRecordingVisibility(v as 'public' | 'private')}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="private">Private — host &amp; admins only</SelectItem>
-                    <SelectItem value="public">Public — in the ministry's Recordings tab</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <ReplayVisibilityField value={recordingVisibility} onChange={setRecordingVisibility} />
             )}
             {/* Captions are on-demand now: anyone can turn CC on during the
                 webinar, so there's no host switch — just the language spoken. */}
