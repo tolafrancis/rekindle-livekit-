@@ -186,6 +186,7 @@ export function WebinarGuestJoin({ webinarId, onSignIn, onHome }: Props) {
           userId={state.id}
           userName={state.name}
           isGuest
+          onSignIn={onSignIn}
           onEnded={reloadWebinar}
           onLeave={onHome}
           onPromoted={() => { /* guests can't be promoted */ }}

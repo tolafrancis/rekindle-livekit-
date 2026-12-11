@@ -54,13 +54,15 @@ interface WebinarAttendeeViewerProps {
   /** Signed-out guest (Zoom-style registration). Watches and reads chat, but
    *  can't post, ask, vote or request to speak — those need an account. */
   isGuest?: boolean;
+  /** Guests: open the sign-in form from the chat/Q&A/poll prompts. */
+  onSignIn?: () => void;
 }
 
 /** Viewer-only attendee experience — a hidden, subscribe-only LiveKit
  *  connection for the plan's live seats (WebinarLiveView), HLS playback of
  *  the webinar's live stream for everyone past that. Chat/Q&A/Polls tabs are gated by the webinar's
  *  own enable_chat/enable_qa/enable_polls toggles set at creation. */
-export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLeave, onPromoted, isGuest = false }: WebinarAttendeeViewerProps) {
+export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLeave, onPromoted, isGuest = false, onSignIn }: WebinarAttendeeViewerProps) {
   const speakerRequests = useWebinarSpeakerRequests(webinar.id, userId, userName, false);
   const myRequest = speakerRequests.myRequest;
   const [hlsLatencySeconds, setHlsLatencySeconds] = useState(HLS_TARGET_LATENCY_SECONDS);
@@ -273,20 +275,33 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
             </TabsTrigger>
           </TabsList>
           <TabsContent value="chat" className="flex-1 min-h-0 m-0">
-            {webinar.enable_chat && <MeetingChatPanel meetingId={webinar.id} userId={userId} userName={userName} isGuest={isGuest} meetingTable="ministry_webinars" />}
+            {webinar.enable_chat && <MeetingChatPanel meetingId={webinar.id} userId={userId} userName={userName} isGuest={isGuest} meetingTable="ministry_webinars" onSignIn={onSignIn} />}
           </TabsContent>
           <TabsContent value="qa" className="flex-1 min-h-0 m-0">
             {webinar.enable_qa && (isGuest
-              ? <p className="p-4 text-center text-xs text-gray-500">Sign in to ask questions.</p>
+              ? <GuestSignInPrompt text="Sign in to ask questions." onSignIn={onSignIn} />
               : <WebinarQAPanel webinarId={webinar.id} userId={userId} userName={userName} />)}
           </TabsContent>
           <TabsContent value="polls" className="flex-1 min-h-0 m-0">
             {webinar.enable_polls && (isGuest
-              ? <p className="p-4 text-center text-xs text-gray-500">Sign in to vote in polls.</p>
+              ? <GuestSignInPrompt text="Sign in to vote in polls." onSignIn={onSignIn} />
               : <WebinarPollPanel webinarId={webinar.id} userId={userId} />)}
           </TabsContent>
         </Tabs>
       </div>
+    </div>
+  );
+}
+
+function GuestSignInPrompt({ text, onSignIn }: { text: string; onSignIn?: () => void }) {
+  return (
+    <div className="p-4 text-center">
+      <p className="text-xs text-gray-500">{text}</p>
+      {onSignIn && (
+        <Button size="sm" onClick={onSignIn} className="mt-3 bg-purple-600 hover:bg-purple-700 text-white">
+          Sign in
+        </Button>
+      )}
     </div>
   );
 }
