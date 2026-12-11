@@ -55,6 +55,7 @@ import {
 } from '@rekindle/features/meetingTime';
 import { toast } from '@rekindle/ui/toast-compat';
 import RegisterMeetingButton from '@rekindle/live/components/RegisterMeetingButton';
+import { LinkQrButton } from '@rekindle/live/components/LinkQrButton';
 import { useActiveCall, useActiveCallOptional } from '@rekindle/live/ActiveCallContext';
 import MeetingRecordingPanel from '@rekindle/live/components/MeetingRecordingPanel';
 import SavedMeetingInsights from '@rekindle/live/components/SavedMeetingInsights';
@@ -2319,6 +2320,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
                         >
                           <Copy className="h-4 w-4" />
                         </Button>
+                        <LinkQrButton size="icon" url={meetingJoinLink(meeting)} title={meeting.title} />
                         {isLeader && (
                           <>
                             <Button
@@ -2505,6 +2507,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
                         >
                           <Copy className="h-4 w-4" />
                         </Button>
+                        <LinkQrButton size="icon" url={meetingJoinLink(meeting)} title={meeting.title} />
                         {isLeader && (
                           <>
                             {meeting.meeting_type === 'scheduled' && (

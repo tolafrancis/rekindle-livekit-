@@ -294,6 +294,7 @@ function AppRoutes() {
       <Route path="/ministry/:ministryId/webinar/:webinarId" element={<WebinarJoinPage />} />
       <Route path="/webinar-invite/:token" element={<WebinarSpeakerInvitePage />} />
       <Route path="/webinar-cohost/:token" element={<WebinarSpeakerInvitePage kind="cohost" />} />
+      <Route path="/c/:token" element={<WebinarSpeakerInvitePage kind="cohost" />} />
       <Route path="/ministries/:ministryId/live" element={<MinistryLiveWrapper />} />
 
       {/* ReKindle Live Translation — public /display links. Anyone with the
