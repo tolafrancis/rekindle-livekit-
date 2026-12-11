@@ -1229,8 +1229,39 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
     try { sessionStorage.setItem(laterKey, '1'); } catch { /* storage blocked: ask again on reload */ }
     setMenuSetupLater(true);
   };
+  // Leaders see the member menu too, so a trimmed preset (e.g. one that hides
+  // Webinars) made screens look missing. A notice in the nav tells them the
+  // menu is trimmed and lets them switch to the full menu (remembered per
+  // ministry on this device) or edit it (2026-12-11).
+  const fullMenuKey = `rk-full-menu-${ministry.id}`;
+  const [showFullMenu, setShowFullMenuState] = useState(() => {
+    try { return localStorage.getItem(fullMenuKey) === '1'; } catch { return false; }
+  });
+  const setShowFullMenu = (on: boolean) => {
+    try { if (on) localStorage.setItem(fullMenuKey, '1'); else localStorage.removeItem(fullMenuKey); } catch { /* storage blocked: this visit only */ }
+    setShowFullMenuState(on);
+  };
+  const menuIsTrimmed = canManageMinistry && memberMenuHidden.size > 0;
+  const fullMenuOn = menuIsTrimmed && showFullMenu;
   const isMenuItemHidden = (groupId: string, childId?: string) =>
-    groupId !== 'settings' && (memberMenuHidden.has(groupKey(groupId)) || (!!childId && memberMenuHidden.has(`${groupId}.${childId}`)));
+    !fullMenuOn && groupId !== 'settings' && (memberMenuHidden.has(groupKey(groupId)) || (!!childId && memberMenuHidden.has(`${groupId}.${childId}`)));
+  const memberMenuNotice = menuIsTrimmed ? (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      <p>
+        {fullMenuOn
+          ? t('memberMenu', 'noticeFull', 'Showing the full menu. Your members see a shorter one.')
+          : t('memberMenu', 'noticeTrimmed', 'This is your member menu, not the full menu. Some screens are hidden.')}
+      </p>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+        <button type="button" className="font-semibold underline" onClick={() => setShowFullMenu(!fullMenuOn)}>
+          {fullMenuOn ? t('memberMenu', 'showMemberMenu', 'Show member menu') : t('memberMenu', 'showFullMenu', 'Show full menu')}
+        </button>
+        <button type="button" className="underline" onClick={() => { setNavMenuOpen(false); setMoreSheetOpen(false); openSettingsTool('profile', 'member-menu'); }}>
+          {t('memberMenu', 'editMenu', 'Edit menu')}
+        </button>
+      </div>
+    </div>
+  ) : null;
   const MENU_GROUPS: NavGroup[] = ALL_GROUPS
     .filter((g) => !isMenuItemHidden(g.id))
     .map((g) => (g.children ? { ...g, children: g.children.filter((c) => !isMenuItemHidden(g.id, c.id)) } : g));
@@ -1257,7 +1288,7 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
   // are known on first render (they come with the ministry row), so plan
   // gating isn't involved. Most groups' children are their own tab; the
   // word/prayer/community children are sub-views of their group's tab.
-  const menuHiddenKey = [...memberMenuHidden].sort().join(',');
+  const menuHiddenKey = fullMenuOn ? '' : [...memberMenuHidden].sort().join(',');
   useEffect(() => {
     if (!menuHiddenKey) return;
     const group = ALL_GROUPS.find((g) => g.id === activeTab)
@@ -1756,6 +1787,7 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
                         </div>
                       );
                     })}
+                    {memberMenuNotice && <div className="px-3 py-2">{memberMenuNotice}</div>}
                     {/* My Profile + Back to Rekindle */}
                     <div className="my-1 border-t border-gray-100" />
                     <button
@@ -1876,6 +1908,7 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
                   );
                 })}
               </nav>
+              {memberMenuNotice && <div className="mt-auto p-3 pt-0">{memberMenuNotice}</div>}
             </aside>
           )}
         </div>
@@ -3756,6 +3789,7 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
                 </div>
               );
             })}
+            {memberMenuNotice}
           </div>
         </SheetContent>
       </Sheet>
