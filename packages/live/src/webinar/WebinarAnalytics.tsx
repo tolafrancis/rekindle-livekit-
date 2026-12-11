@@ -6,7 +6,7 @@ import {
   getAttendanceSummary, getRegistrantDetail, getEngagementSummary, getReplaySummary,
   type WebinarAttendanceSummary, type WebinarRegistrantDetail, type WebinarEngagementSummary, type WebinarReplaySummary,
 } from './webinarAnalyticsService';
-import type { MinistryWebinar } from './webinarControl';
+import { getWebinarReplay, type MinistryWebinar } from './webinarControl';
 
 interface WebinarAnalyticsProps {
   webinar: MinistryWebinar;
@@ -35,7 +35,10 @@ export function WebinarAnalytics({ webinar, open, onClose }: WebinarAnalyticsPro
   const [attendance, setAttendance] = useState<WebinarAttendanceSummary | null>(null);
   const [registrants, setRegistrants] = useState<WebinarRegistrantDetail[]>([]);
   const [engagement, setEngagement] = useState<WebinarEngagementSummary | null>(null);
-  const replay: WebinarReplaySummary = getReplaySummary(webinar);
+  // The replay URL isn't on the webinar row (0441); hosts get it from the
+  // same server-checked lookup attendees use.
+  const [replayUrl, setReplayUrl] = useState<string | null>(null);
+  const replay: WebinarReplaySummary = { ...getReplaySummary(webinar), recordingUrl: replayUrl };
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +47,9 @@ export function WebinarAnalytics({ webinar, open, onClose }: WebinarAnalyticsPro
       getAttendanceSummary(webinar.id),
       getRegistrantDetail(webinar.id),
       getEngagementSummary(webinar.id),
-    ]).then(([a, r, e]) => {
+      getWebinarReplay(webinar.id),
+    ]).then(([a, r, e, rp]) => {
+      setReplayUrl(rp?.status === 'ready' ? rp.url ?? null : null);
       setAttendance(a);
       setRegistrants(r);
       setEngagement(e);

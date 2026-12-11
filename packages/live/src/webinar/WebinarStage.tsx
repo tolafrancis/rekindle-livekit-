@@ -26,6 +26,7 @@ import { startMeetingBroadcast, stopMeetingBroadcast } from '../meetingStreamCon
 import type { WebinarViewerRole } from './WebinarLobby';
 import { WebinarQAModerationPanel } from './WebinarQAModerationPanel';
 import { WebinarPollHostPanel } from './WebinarPollHostPanel';
+import { ReplayVisibilitySelect } from './ReplayVisibilitySelect';
 import { WebinarPeoplePanel } from './WebinarPeoplePanel';
 
 interface WebinarStageProps {
@@ -483,6 +484,15 @@ export function WebinarStage({ webinar, userId, userName, role, onEnded, onLeave
               </TabsList>
               <div className="p-4 overflow-y-auto">
                 <TabsContent value="people" className="m-0">
+                  {isHost && webinar.enable_recording && (
+                    <div className="mb-4 rounded-md border border-white/10 p-3 text-gray-100">
+                      <ReplayVisibilitySelect
+                        webinarId={webinar.id}
+                        value={webinar.recording_visibility}
+                        label="Who can watch the replay"
+                      />
+                    </div>
+                  )}
                   <WebinarPeoplePanel
                     webinar={{ ...webinar, status: liveStatus }}
                     userId={userId}

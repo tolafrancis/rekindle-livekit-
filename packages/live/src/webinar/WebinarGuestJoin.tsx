@@ -165,7 +165,7 @@ export function WebinarGuestJoin({ webinarId, onSignIn, onHome }: Props) {
   }
 
   if (ENDED_STATUSES.has(webinar.status)) {
-    return <WebinarEndScreen webinar={webinar} onHome={onHome} />;
+    return <WebinarEndScreen webinar={webinar} onHome={onHome} guestToken={new URLSearchParams(window.location.search).get('tk') || store('local', tokenKey(webinarId))} />;
   }
 
   if (state.kind === 'in') {

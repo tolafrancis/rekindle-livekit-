@@ -303,7 +303,10 @@ serve(async (req) => {
           .select('id, ministry_id, recording_visibility')
           .in('id', webinarIds);
         const byId = new Map((webinars ?? []).map((w: any) => [w.id, w]));
-        const privateIds = webinarIds.filter((id) => byId.get(id)?.recording_visibility === 'private');
+        // 0441: hosts / attendees / members / public. Public replays go to
+        // anyone; the rest only to callers can_view_webinar_replay allows
+        // (so 'members' replays show in the Recordings tab for members).
+        const privateIds = webinarIds.filter((id) => byId.get(id)?.recording_visibility !== 'public');
 
         if (privateIds.length > 0) {
           const userClient = createClient(SB_URL!, SB_ANON!, {
@@ -313,13 +316,10 @@ serve(async (req) => {
           const authorized = new Set<string>();
           if (caller) {
             for (const webinarId of privateIds) {
-              const w = byId.get(webinarId);
-              if (!w) continue;
-              const [{ data: isManager }, { data: isAdmin }] = await Promise.all([
-                admin.rpc('is_webinar_manager', { p_webinar_id: webinarId, p_user_id: caller.id }),
-                admin.rpc('is_group_admin', { p_ministry_id: w.ministry_id, p_user_id: caller.id }),
-              ]);
-              if (isManager || isAdmin) authorized.add(webinarId);
+              const { data: ok } = await admin.rpc('can_view_webinar_replay', {
+                p_webinar_id: webinarId, p_user_id: caller.id, p_token: null,
+              });
+              if (ok) authorized.add(webinarId);
             }
           }
           rows = rows.filter((r: any) => r.kind !== 'webinar' || !privateIds.includes(r.meeting_id) || authorized.has(r.meeting_id));

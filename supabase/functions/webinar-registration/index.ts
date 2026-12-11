@@ -16,6 +16,18 @@
 //     Webinar host/co-host (or ministry admin) approves or declines a pending
 //     registration; the registrant is emailed their join link or a decline.
 //
+//   { action: 'replay', webinarId, token? }  (2026-12-11, migration 0441)
+//     The webinar's replay, if the caller may watch it under the host's
+//     recording_visibility (hosts / attendees / members / public). Guests
+//     prove they registered with their ?tk= token. Returns
+//     { status: 'ready' | 'processing' | 'none' | 'not_allowed', url?, canManage }.
+//
+//   { action: 'notify-replay', webinarId }
+//     Emails registrants and attendees "the replay is ready" — once, and only
+//     when the replay exists and the host allowed more than hosts to see it.
+//     Called by the host's client after changing visibility, and by
+//     livekit-webhook (service role) when the recording finishes.
+//
 // verify_jwt = false (config.toml): signed-out guests must be able to call it.
 // Secrets: RESEND_API_KEY, FROM_EMAIL, MINISTRY_APP_ORIGIN.
 // ---------------------------------------------------------------------------
@@ -53,6 +65,43 @@ function fmtWhen(iso: string | null, tz: string | null): string | null {
 }
 
 type Kind = "confirmed" | "pending" | "approved" | "declined";
+
+/** "The replay is ready" emails, sent through Resend's batch endpoint. */
+async function sendReplayEmails(list: { to: string; name: string | null; url: string }[], webinar: any, ministryName: string | null) {
+  const resendKey = Deno.env.get("RESEND_API_KEY");
+  const fromEmail = Deno.env.get("FROM_EMAIL") || "notifications@rekindlebc.com";
+  if (!resendKey) { console.error("[webinar-registration] RESEND_API_KEY not set"); return 0; }
+  const title = esc(webinar.title);
+  const host = esc(ministryName || "the host");
+  const emails = list.map(({ to, name, url }) => ({
+    from: fromEmail,
+    to: [to],
+    subject: `Replay available: ${webinar.title}`,
+    html: `
+    <div style="font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;max-width:520px;margin:0 auto">
+      <h2 style="color:#6d28d9;margin:0 0 8px">${title}</h2>
+      <p style="font-size:15px;color:#111">Hi ${esc(name) || "there"}, the replay of this webinar from ${host} is ready to watch.</p>
+      <p style="margin:20px 0"><a href="${url}" style="background:#6d28d9;color:#fff;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:600">Watch replay</a></p>
+      <p style="font-size:12px;color:#888">If the button doesn't work, paste this link into your browser:<br>${url}</p>
+    </div>`,
+  }));
+  let sent = 0;
+  for (let i = 0; i < emails.length; i += 100) {
+    const chunk = emails.slice(i, i + 100);
+    try {
+      const resp = await fetch("https://api.resend.com/emails/batch", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify(chunk),
+      });
+      if (!resp.ok) console.error("[webinar-registration] replay batch:", await resp.text());
+      else sent += chunk.length;
+    } catch (e) {
+      console.error("[webinar-registration] replay batch err:", (e as Error).message);
+    }
+  }
+  return sent;
+}
 
 async function sendEmail(opts: {
   kind: Kind; to: string; name: string | null; webinar: any; ministryName: string | null; joinUrl: string;
@@ -117,7 +166,9 @@ serve(async (req) => {
     // Caller is optional: guests call this signed out.
     let callerId: string | null = null;
     const authHeader = req.headers.get("Authorization") ?? "";
-    if (authHeader.startsWith("Bearer ")) {
+    // livekit-webhook calls notify-replay with the service role key.
+    const isService = !!SB_SERVICE && authHeader === `Bearer ${SB_SERVICE}`;
+    if (!isService && authHeader.startsWith("Bearer ")) {
       const userClient = createClient(SB_URL, SB_ANON, { global: { headers: { Authorization: authHeader } } });
       const { data } = await userClient.auth.getUser();
       callerId = data?.user?.id ?? null;
@@ -266,6 +317,114 @@ serve(async (req) => {
         });
       }
       return json({ status });
+    }
+
+    // ── replay (who may watch the recording) ────────────────────────────
+    const loadReplay = async (w: any) => {
+      // enable_recording off: the audience stream is still stored, but the
+      // host chose no recording, so there is no replay to offer.
+      if (w.enable_recording === false) return { status: "none" as const, url: null };
+      const { data } = await admin.from("livekit_recordings")
+        .select("status, playback_url")
+        .eq("kind", "webinar").eq("meeting_id", w.id).neq("status", "failed")
+        .order("started_at", { ascending: false });
+      const rows = (data ?? []) as { status: string; playback_url: string | null }[];
+      const done = rows.find((r) => r.status === "completed" && r.playback_url);
+      if (done) return { status: "ready" as const, url: done.playback_url };
+      if (rows.length > 0) return { status: "processing" as const, url: null };
+      return { status: "none" as const, url: null };
+    };
+    const loadReplayWebinar = async (id: string) => {
+      const { data } = await admin.from("ministry_webinars")
+        .select("id, ministry_id, host_id, title, status, short_code, enable_recording, recording_visibility, replay_notified_at")
+        .eq("id", id).maybeSingle();
+      return data as any;
+    };
+    const canManage = async (w: any, userId: string | null) => {
+      if (!userId) return false;
+      const [{ data: isManager }, { data: isAdmin }] = await Promise.all([
+        admin.rpc("is_webinar_manager", { p_webinar_id: w.id, p_user_id: userId }),
+        admin.rpc("is_group_admin", { p_ministry_id: w.ministry_id, p_user_id: userId }),
+      ]);
+      return !!isManager || !!isAdmin;
+    };
+
+    if (action === "replay") {
+      const webinarId = String(body.webinarId || "");
+      const token = /^[0-9a-f-]{36}$/i.test(String(body.token || "")) ? String(body.token) : null;
+      const w = webinarId ? await loadReplayWebinar(webinarId) : null;
+      if (!w) return json({ error: "Webinar not found" }, 404);
+      const manage = await canManage(w, callerId);
+      const { data: allowed } = await admin.rpc("can_view_webinar_replay", {
+        p_webinar_id: w.id, p_user_id: callerId, p_token: token,
+      });
+      if (!allowed) return json({ status: "not_allowed", visibility: w.recording_visibility, canManage: manage });
+      const r = await loadReplay(w);
+      return json({ status: r.status, url: r.url, visibility: w.recording_visibility, canManage: manage });
+    }
+
+    // ── notify-replay ("the replay is ready" email, once) ───────────────
+    if (action === "notify-replay") {
+      const webinarId = String(body.webinarId || "");
+      const w = webinarId ? await loadReplayWebinar(webinarId) : null;
+      if (!w) return json({ error: "Webinar not found" }, 404);
+      if (!isService && !(await canManage(w, callerId))) return json({ error: "Not authorized for this webinar" }, 403);
+      if (w.recording_visibility === "hosts") return json({ sent: 0, reason: "hosts_only" });
+      if (w.replay_notified_at) return json({ sent: 0, reason: "already_sent" });
+      const r = await loadReplay(w);
+      if (r.status !== "ready") return json({ sent: 0, reason: r.status });
+
+      // Claim it first so two callers can't both send.
+      const { data: claimed } = await admin.from("ministry_webinars")
+        .update({ replay_notified_at: new Date().toISOString() })
+        .eq("id", w.id).is("replay_notified_at", null).select("id");
+      if (!claimed || claimed.length === 0) return json({ sent: 0, reason: "already_sent" });
+
+      const plainUrl = w.short_code ? `${origin}/w/${w.short_code}` : `${origin}/ministry/${w.ministry_id}/webinar/${w.id}`;
+      const byEmail = new Map<string, { to: string; name: string | null; url: string }>();
+      const userIds = new Set<string>();
+
+      const { data: regs } = await admin.from("meeting_registrations")
+        .select("user_id, guest_name, guest_email, join_token")
+        .eq("meeting_id", w.id).eq("meeting_kind", "webinar").eq("status", "registered");
+      for (const reg of (regs ?? []) as any[]) {
+        if (reg.user_id) { userIds.add(reg.user_id); continue; }
+        const e = String(reg.guest_email || "").toLowerCase();
+        if (e && EMAIL_RE.test(e)) byEmail.set(e, { to: e, name: reg.guest_name, url: joinUrlFor(w, reg.join_token) });
+      }
+      const { data: att } = await admin.from("meeting_attendance")
+        .select("user_id")
+        .eq("meeting_id", w.id).eq("meeting_table", "ministry_webinars");
+      for (const a of (att ?? []) as any[]) {
+        if (a.user_id && /^[0-9a-f-]{36}$/i.test(a.user_id)) userIds.add(a.user_id);
+      }
+      // The host team doesn't need the email.
+      const { data: team } = await admin.from("webinar_speakers")
+        .select("user_id").eq("webinar_id", w.id).eq("role", "co-host");
+      userIds.delete(w.host_id);
+      for (const t of (team ?? []) as any[]) if (t.user_id) userIds.delete(t.user_id);
+
+      const ids = [...userIds];
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data: profs } = await admin.from("user_profiles")
+          .select("user_id, full_name, email").in("user_id", ids.slice(i, i + 200));
+        for (const p of (profs ?? []) as any[]) {
+          const e = String(p.email || "").toLowerCase();
+          if (e && EMAIL_RE.test(e) && !byEmail.has(e)) byEmail.set(e, { to: e, name: p.full_name, url: plainUrl });
+        }
+      }
+      if (ids.length > 0) {
+        await admin.from("notifications").insert(ids.map((uid) => ({
+          user_id: uid,
+          type: "meeting_reminder",
+          title: `Replay available: ${w.title}`,
+          message: "The webinar replay is ready to watch.",
+          link: `/ministry/${w.ministry_id}/webinar/${w.id}`,
+          is_read: false,
+        })));
+      }
+      const sent = await sendReplayEmails([...byEmail.values()], w, await ministryNameFor(w));
+      return json({ sent, recipients: byEmail.size });
     }
 
     return json({ error: "Unknown action" }, 400);
