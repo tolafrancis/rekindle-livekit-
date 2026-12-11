@@ -719,7 +719,13 @@ serve(async (req) => {
         filenamePrefix: `${prefix}/seg`,
         playlistName: `${prefix}/index.m3u8`,
         livePlaylistName: `${prefix}/live.m3u8`,
-        segmentDuration: 4,
+        // Webinars: 2s segments again (2026-12-11, Tola asked to trim the
+        // overflow stream's delay; most attendees now watch live over WebRTC,
+        // see WebinarLiveView). The 2026-09-22 breaks at 2s happened while
+        // HlsPlayer still tolerated sitting up to 12s behind the edge, past
+        // the 5-segment (10s) live window. It now resyncs at target+3 = 5s,
+        // well inside 10s. Channel broadcasts stay at 4s.
+        segmentDuration: isWebinarHls ? 2 : 4,
         output: { case: 's3', value: s3 },
       });
 

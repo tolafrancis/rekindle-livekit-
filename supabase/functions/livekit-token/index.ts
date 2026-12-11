@@ -45,17 +45,18 @@ const corsHeaders = {
 
 type Role = 'host' | 'co-host' | 'speaker' | 'attendee' | 'viewer';
 
+// Raised 100 → 150 on 2026-12-11.
 // Meeting participant cap (2026-09-21): a flat, platform-wide ceiling on real
 // LiveKit participants any single ministry meeting may ever have. A meeting
 // expecting more than this must be created as a Webinar instead — enforced
 // at creation time in the UI (CreateMeetingForm) and, authoritatively, here
-// at token-issuance. No fallback of any kind past this cap: the 101st join
+// at token-issuance. No fallback of any kind past this cap: the 151st join
 // is simply denied with 'meeting_full', not redirected anywhere. (An earlier
 // version of this reactively redirected overflow joiners to an HLS stream of
 // the meeting — removed 2026-09-21: too fragile in practice or a real broadcast
-// event, and the product decision is now "Webinar is the only path for 100+
+// event, and the product decision is now "Webinar is the only path for 150+
 // attendance," not a fallback a plain meeting degrades into.)
-const MEETING_PARTICIPANT_CAP = 100;
+const MEETING_PARTICIPANT_CAP = 150;
 
 interface RequestBody {
   action?: 'token' | 'grant-publish' | 'delete-room' | 'create-room' | 'room-occupancy';
@@ -85,7 +86,19 @@ interface RequestBody {
    *  Required for guests, whose identity is random per token: the shadow
    *  must be named after the identity they're actually connected as. */
   joinToken?: string;
+  /** Webinar attendee watching live over WebRTC (WebinarLiveView) instead of
+   *  the HLS stream: a hidden, subscribe-only seat, capped at
+   *  WEBINAR_LIVE_WATCH_CAP per webinar. */
+  webinarWatch?: boolean;
 }
+
+// Webinar live-watch cap (2026-12-11, Tola picked 120). The HLS stream runs
+// 15–25s behind the stage, so attendees now watch over WebRTC as hidden,
+// subscribe-only participants (~1s behind). Each of those costs LiveKit
+// minutes + bandwidth, so only the first WEBINAR_LIVE_WATCH_CAP get one;
+// past that the token is refused with 'webinar_live_full' and the client
+// falls back to the HLS stream (whose cost doesn't grow with the audience).
+const WEBINAR_LIVE_WATCH_CAP = 120;
 
 // meetings tables that carry host_id, keyed by context.kind.
 // NOTE: 'ministry_video_meetings' and 'live_channel_video_meetings' are confirmed
@@ -541,6 +554,35 @@ serve(async (req) => {
       if (realCount >= MEETING_PARTICIPANT_CAP) {
         return json({ error: 'meeting_full' }, 403);
       }
+    }
+
+    // Webinar live watching — see WEBINAR_LIVE_WATCH_CAP. Always watch-only,
+    // whatever the caller's role, and always hidden so the stage, the
+    // participant lists and the head counts never see attendees. Its own
+    // "-watch" identity, so a host/speaker who also opens the attendee view
+    // can't kick their real stage connection out as a duplicate identity.
+    if (body.webinarWatch) {
+      if (kind !== 'ministry_webinar') return json({ error: 'webinar_only' }, 400);
+      let watching = 0;
+      try {
+        const participants = await withTimeout(svc.listParticipants(body.roomName), 8000, 'listParticipants');
+        watching = participants.filter((p) => {
+          try { return !!JSON.parse(p.metadata || '{}').webinarWatch; } catch { return false; }
+        }).length;
+      } catch { /* room not up yet → nobody watching */ }
+      if (watching >= WEBINAR_LIVE_WATCH_CAP) return json({ error: 'webinar_live_full' }, 403);
+
+      const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
+        identity: `${identity}-watch`,
+        name: body.userName ?? user?.email ?? 'Guest',
+        metadata: JSON.stringify({ role: 'viewer', guest: isGuest, webinarWatch: true }),
+        ttl: '4h',
+      });
+      at.addGrant({
+        room: body.roomName, roomJoin: true, canSubscribe: true,
+        canPublish: false, canPublishData: false, hidden: true,
+      });
+      return json({ url: LIVEKIT_URL, token: await at.toJwt(), role: 'viewer' });
     }
 
     // Display picture (shown in place of the initial-letter avatar when a
