@@ -330,6 +330,7 @@ function WebinarCard({ webinar, ministryId, isLeader, onEdit, onChanged, selecta
           open={showParticipants}
           onClose={() => setShowParticipants(false)}
           meetingKind="ministry_webinar"
+          title={webinar.title}
         />
       )}
       <Dialog open={showManageConfirm} onOpenChange={(open) => { if (!starting) setShowManageConfirm(open); }}>

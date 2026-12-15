@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@rekindle/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@rekindle/ui/tabs';
-import { Hand, PhoneOff, MessageSquare, HelpCircle, BarChart3, Loader2, Volume2, VolumeX } from 'lucide-react';
+import { Hand, PhoneOff, MessageSquare, HelpCircle, BarChart3, Loader2, Volume2, VolumeX, Eye, X } from 'lucide-react';
 import { HlsPlayer, type HlsPlayerHandle } from '../components/HlsPlayer';
 import { CaptionOverlay } from '../components/CaptionOverlay';
 import { CaptionsButton } from '../components/CaptionsButton';
 import { useHlsCaptions } from '../useHlsCaptions';
 import { MeetingChatPanel } from '../components/MeetingChatPanel';
-import { trackMeetingParticipant } from '../meetingStreamControl';
+import { trackMeetingParticipant, trackMeetingLeaveOnUnload } from '../meetingStreamControl';
 import { useMeetingPresence } from '../useMeetingPresence';
 import { useWebinarSpeakerRequests } from './useWebinarSpeakerRequests';
 import { WebinarQAPanel } from './WebinarQAPanel';
@@ -102,8 +102,28 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
 
   useEffect(() => {
     trackMeetingParticipant(webinar.id, userId, userName, isGuest, 'join', 'ministry_webinar');
-    return () => { trackMeetingParticipant(webinar.id, userId, userName, isGuest, 'leave', 'ministry_webinar'); };
+    // Closing the tab skips React cleanup, so the leave also goes out on
+    // pagehide (keepalive). Coming back from the back/forward cache rejoins.
+    const onPageHide = () => trackMeetingLeaveOnUnload(webinar.id, userId, userName, isGuest, 'ministry_webinar');
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) trackMeetingParticipant(webinar.id, userId, userName, isGuest, 'join', 'ministry_webinar');
+    };
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+      trackMeetingParticipant(webinar.id, userId, userName, isGuest, 'leave', 'ministry_webinar');
+    };
   }, [webinar.id, userId, userName, isGuest]);
+
+  // Join notice: tells the attendee the host can see they joined (their name
+  // and join/leave times go into the host's attendance report).
+  const [showJoinNotice, setShowJoinNotice] = useState(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setShowJoinNotice(false), 8000);
+    return () => window.clearTimeout(t);
+  }, []);
 
   // Announces this attendee into the webinar's realtime presence channel so the
   // host's Manage panel can show a live "who's here" roster and invite them up —
@@ -179,6 +199,27 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
           )}
           </div>
         </div>
+
+        {showJoinNotice && (
+          <div
+            role="status"
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-6rem)] max-w-sm flex items-start gap-2 rounded-xl bg-black/80 px-3 py-2.5 text-white shadow-lg ring-1 ring-white/10"
+          >
+            <Eye className="h-4 w-4 mt-0.5 shrink-0 text-amber-300" />
+            <div className="flex-1 text-sm leading-snug">
+              <p className="font-medium">You've joined{userName ? ` as ${userName}` : ''}</p>
+              <p className="text-xs text-gray-300">The host can see that you joined and how long you stay.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowJoinNotice(false)}
+              title="Close"
+              className="shrink-0 rounded-full p-0.5 text-gray-300 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {!translationActive && (
           <button

@@ -1,4 +1,4 @@
-import { supabase } from '@rekindle/supabase';
+import { supabase, supabaseUrl, supabaseAnonKey } from '@rekindle/supabase';
 
 // ============================================================
 // Webinar-meeting live streaming, backed by self-hosted LiveKit (HLS Egress).
@@ -142,6 +142,40 @@ export async function trackMeetingParticipant(
         context: { kind },
       },
     });
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** Same as trackMeetingParticipant('leave'), but survives the page closing
+ *  (fetch keepalive), for pagehide handlers. Without it a closed tab never
+ *  records a leave time. */
+export function trackMeetingLeaveOnUnload(
+  meetingId: string,
+  participantId: string,
+  participantName: string,
+  isGuest: boolean,
+  kind: MeetingKind = 'ministry_meeting',
+): void {
+  try {
+    void fetch(`${supabaseUrl}/functions/v1/livekit-egress`, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
+      body: JSON.stringify({
+        action: 'track-participant',
+        event: 'leave',
+        meetingId,
+        participantId,
+        participantName,
+        isGuest,
+        context: { kind },
+      }),
+    }).catch(() => { /* best-effort */ });
   } catch {
     /* best-effort */
   }
