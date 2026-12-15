@@ -298,15 +298,25 @@ function nextOccurrence(scheduledISO: string, tz: string | null, pattern: unknow
 async function rollRecurringMeetings(supabase: SupabaseClientLike, nowMs: number): Promise<number> {
   const { data, error } = await supabase
     .from("ministry_video_meetings")
-    .select("id, scheduled_time, timezone, duration_minutes, recurrence_pattern")
+    .select("id, scheduled_time, timezone, duration_minutes, recurrence_pattern, ended_at")
     .eq("is_recurring", true)
     .eq("meeting_type", "scheduled")
     .eq("is_active", false)
     .not("scheduled_time", "is", null)
-    .lt("scheduled_time", new Date(nowMs).toISOString());
+    .or(`scheduled_time.lt."${new Date(nowMs).toISOString()}",ended_at.not.is.null`);
   if (error) { console.error("[meeting-reminders] recurring query:", error.message); return 0; }
   let rolled = 0;
   for (const m of (data ?? []) as any[]) {
+    // An upcoming occurrence still carrying an older session's ended_at (the
+    // host ended an overtime session after this cron had already rolled the
+    // series forward, or ended an early start): clear it, or the reminder
+    // query below (ended_at is null) skips the whole next occurrence.
+    if (new Date(m.scheduled_time).getTime() >= nowMs) {
+      if (m.ended_at && new Date(m.ended_at).getTime() < new Date(m.scheduled_time).getTime()) {
+        await supabase.from("ministry_video_meetings").update({ ended_at: null }).eq("id", m.id).eq("is_active", false);
+      }
+      continue;
+    }
     const next = nextOccurrence(m.scheduled_time, m.timezone, m.recurrence_pattern, m.duration_minutes, nowMs);
     if (!next || new Date(next).getTime() === new Date(m.scheduled_time).getTime()) continue;
     const { error: upErr } = await supabase
