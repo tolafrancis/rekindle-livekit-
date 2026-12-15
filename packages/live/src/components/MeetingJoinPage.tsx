@@ -154,7 +154,7 @@ interface MeetingData {
 // While a meeting is still 'scheduled', re-run the same meeting query on this
 // cadence so the page flips to "Join" by itself when the host starts early or
 // the start time arrives — no manual refresh.
-const WAITING_POLL_MS = 20000;
+const WAITING_POLL_MS = 10000;
 
 // "1d 3h", "2h 05m", "4m 09s", "45s" — compact countdown to the start time.
 const formatCountdown = (ms: number): string => {
@@ -199,6 +199,9 @@ const MeetingJoinPage: React.FC = () => {
   // page — they asked to "Sign In & Join", so join as soon as the meeting is
   // live instead of making them press Join again.
   const [autoJoinPending, setAutoJoinPending] = useState(false);
+  // The meeting's host, or a leader/admin of its ministry / owner of its
+  // channel: can start or rejoin the meeting from the link at any time.
+  const [canHost, setCanHost] = useState(false);
   // Ticks once a second while waiting, to drive the countdown.
   const [nowMs, setNowMs] = useState(() => Date.now());
   const mountedRef = useRef(true);
@@ -345,29 +348,39 @@ const MeetingJoinPage: React.FC = () => {
         return;
       }
 
-      // Check if meeting exists and is valid
+      // Status, Zoom-style (2026-12-15): a meeting link never "ends".
+      //  - live:      the host (or anyone, inside the scheduled window) has it
+      //               running, or we're inside the scheduled window and it
+      //               wasn't already ended during this occurrence.
+      //  - scheduled: everything else — before the start, after the window,
+      //               or after the host ended it. Visitors wait here (the page
+      //               re-checks and joins them once the host starts it), and a
+      //               host / ministry leader gets a Start button.
+      //  - ended:     only a recurring series that has run past its end date.
+      // Before this, any meeting past its window or with an ended_at (even one
+      // from a quick early test start, or last week's overtime session that
+      // was ended after the cron rolled the series forward) read as "Meeting
+      // ended" and nobody, the host included, could start it from the link.
       const now = new Date();
-      // Recurring meeting: the link always points at the NEXT occurrence, so a
-      // past first date (or last week's ended_at) doesn't read as "ended".
+      let seriesOver = false;
+      // Recurring meeting: the link always points at the NEXT occurrence.
       if (meeting.is_recurring && meeting.scheduled_time && !meeting.is_active) {
         const next = nextMeetingOccurrence(meeting.scheduled_time, meeting.timezone, meeting.recurrence_pattern, meeting.duration_minutes, now.getTime());
-        if (next) {
-          if (next !== meeting.scheduled_time) meeting.ended_at = null;
-          meeting.scheduled_time = next;
-        }
+        if (next) meeting.scheduled_time = next;
+        else seriesOver = true;
       }
       const startTime = meeting.scheduled_time ? new Date(meeting.scheduled_time) : new Date();
       const endTime = new Date(startTime.getTime() + (meeting.duration_minutes || 60) * 60000);
+      const endedThisOccurrence = !!meeting.ended_at && new Date(meeting.ended_at).getTime() >= startTime.getTime();
 
       let status: 'scheduled' | 'live' | 'ended' = 'scheduled';
-      
-      // If meeting is currently active in database, it's live
+
       if (meeting.is_active) {
         status = 'live';
-      } else if (now >= startTime && now <= endTime) {
-        status = 'live';
-      } else if (now > endTime || meeting.ended_at) {
+      } else if (seriesOver) {
         status = 'ended';
+      } else if (now >= startTime && now <= endTime && !endedThisOccurrence) {
+        status = 'live';
       }
 
       if (silent) {
@@ -436,6 +449,44 @@ const MeetingJoinPage: React.FC = () => {
     void fetchMeetingData(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchMeetingData]);
+
+  // Who may start the meeting from this link (Zoom: the host's click starts it).
+  useEffect(() => {
+    let cancelled = false;
+    setCanHost(false);
+    if (!user?.id || !meetingData) return;
+    if (meetingData.host_id === user.id) { setCanHost(true); return; }
+    const resolve = async () => {
+      try {
+        if (meetingData.channel_id || channelId) {
+          const { data } = await supabase
+            .from('live_channels')
+            .select('owner_id')
+            .eq('id', channelId || meetingData.channel_id)
+            .maybeSingle();
+          if (!cancelled && data?.owner_id === user.id) setCanHost(true);
+          return;
+        }
+        const mId = ministryId || meetingData.ministry_id;
+        if (!mId) return;
+        const [{ data: group }, { data: member }] = await Promise.all([
+          supabase.from('ministry_groups').select('owner_id, leader_id').eq('id', mId).maybeSingle(),
+          supabase.from('ministry_group_members').select('role, is_leader').eq('ministry_id', mId).eq('user_id', user.id).maybeSingle(),
+        ]);
+        const leader =
+          group?.owner_id === user.id ||
+          group?.leader_id === user.id ||
+          member?.role === 'owner' ||
+          member?.role === 'leader' ||
+          member?.role === 'admin' ||
+          member?.is_leader === true;
+        if (!cancelled && leader) setCanHost(true);
+      } catch { /* not a leader as far as we can tell — they wait like anyone else */ }
+    };
+    void resolve();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, meetingData?.id, meetingData?.host_id, channelId, ministryId]);
 
   const isWaitingToStart = meetingData?.status === 'scheduled';
   const scheduledStartMs = meetingData?.scheduled_time ? new Date(meetingData.scheduled_time).getTime() : null;
@@ -560,19 +611,12 @@ const MeetingJoinPage: React.FC = () => {
   const handleJoinMeeting = async (overrideGuestName?: string) => {
     if (!meetingData) return;
 
-    if (meetingData.status === 'ended') {
+    // The host / a leader starts (or rejoins) it from the link whatever its
+    // status, like Zoom. Everyone else waits for the host.
+    if (!canHost && meetingData.status === 'ended') {
       toast({
         title: t('skeleton', 'meetingEnded', 'Meeting Ended'),
-        description: t('skeleton', 'meetingAlreadyEnded', 'This meeting has already ended'),
-        variant: 'destructive'
-      });
-      return;
-    }
-
-    if (meetingData.status === 'scheduled') {
-      toast({
-        title: t('skeleton', 'meetingNotStarted', 'Meeting Not Started'),
-        description: t('skeleton', 'meetingNotStartedYet', 'This meeting has not started yet'),
+        description: t('skeleton', 'seriesHasEnded', 'This meeting series has ended'),
         variant: 'destructive'
       });
       return;
@@ -591,6 +635,13 @@ const MeetingJoinPage: React.FC = () => {
       }
       // Store guest name so meeting components can use it after navigation
       sessionStorage.setItem('guestDisplayName', nameToUse);
+      if (!guestName.trim()) setGuestName(nameToUse);
+    }
+
+    if (!canHost && meetingData.status !== 'live') {
+      // Waiting room: join them automatically as soon as the host starts it.
+      setAutoJoinPending(true);
+      return;
     }
 
     setJoining(true);
@@ -622,13 +673,23 @@ const MeetingJoinPage: React.FC = () => {
   // (immediately if it already is; otherwise when the waiting poll sees it go
   // live). handleJoinMeeting keeps all its existing checks.
   useEffect(() => {
-    if (!autoJoinPending || !user || !meetingData) return;
+    if (!autoJoinPending || !meetingData) return;
+    if (!user && !guestName.trim()) return;
     if (meetingData.status === 'ended') { setAutoJoinPending(false); return; }
     if (meetingData.status !== 'live') return;
     setAutoJoinPending(false);
     void handleJoinMeeting();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoJoinPending, user, meetingData?.status]);
+
+  // A signed-in visitor who opens the link before the meeting is running is
+  // in the waiting room: join them by themselves once it goes live.
+  const waitingRoomArmedRef = useRef(false);
+  useEffect(() => {
+    if (waitingRoomArmedRef.current || !user || !meetingData) return;
+    waitingRoomArmedRef.current = true;
+    if (meetingData.status === 'scheduled') setAutoJoinPending(true);
+  }, [user, meetingData]);
 
   // Loading state
   if (authLoading || loading) {
@@ -743,18 +804,32 @@ const MeetingJoinPage: React.FC = () => {
           {t('skeleton', 'startsIn', 'Starts in {time}').replace('{time}', formatCountdown(msUntilStart))}
         </p>
       )}
-      {msUntilStart !== null && msUntilStart <= 0 && (
+      {(msUntilStart === null || msUntilStart <= 0) && (
         <p className="text-sm font-medium text-blue-700 dark:text-blue-300 inline-flex items-center gap-1.5">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           {t('skeleton', 'waitingForHost', 'Waiting for the host to start the meeting…')}
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        {user && autoJoinPending
-          ? t('skeleton', 'autoJoinWhenLive', "You're signed in — we'll join you automatically when it starts.")
+        {autoJoinPending
+          ? (user
+            ? t('skeleton', 'autoJoinWhenLive', "You're signed in — we'll join you automatically when it starts.")
+            : t('skeleton', 'guestAutoJoinWhenLive', "We'll join you automatically when the host starts it."))
           : t('skeleton', 'pageUpdatesItself', 'Keep this page open — it updates by itself when the meeting starts.')}
       </p>
     </div>
+  );
+
+  // Host / leader: start (or rejoin) from the link at any time.
+  const hostStartButton = (
+    <Button
+      onClick={() => handleJoinMeeting()}
+      className="w-full h-12 bg-gradient-to-br from-purple-600 to-indigo-700 text-white shadow-sm transition-transform hover:scale-105 hover:text-white rounded-xl"
+      disabled={joining}
+    >
+      {joining ? <Loader2 className="h-5 w-5 animate-spin mr-2" /> : <Video className="h-5 w-5 mr-2" />}
+      {t('skeleton', 'startMeeting', 'Start Meeting')}
+    </Button>
   );
 
   // Not authenticated - show guest join + optional sign-in
@@ -799,8 +874,9 @@ const MeetingJoinPage: React.FC = () => {
 
               {appHandoffBanner}
 
-              {/* Guest Join Section */}
-              {meetingData.status === 'live' && (
+              {/* Guest Join Section — also shown while waiting for the host
+                  (Zoom-style waiting room: they're joined automatically). */}
+              {meetingData.status !== 'ended' && (
                 <div className="space-y-3">
                   <h3 className="font-semibold text-center">{t('skeleton', 'joinAsGuest', 'Join as Guest')}</h3>
                   <p className="text-sm text-muted-foreground text-center">
@@ -818,14 +894,18 @@ const MeetingJoinPage: React.FC = () => {
                   <Button
                     onClick={() => handleJoinMeeting()}
                     className="w-full h-12 bg-gradient-to-br from-purple-600 to-indigo-700 text-white shadow-sm transition-transform hover:scale-105 hover:text-white rounded-xl"
-                    disabled={joining || !guestName.trim()}
+                    disabled={joining || !guestName.trim() || (autoJoinPending && meetingData.status !== 'live')}
                   >
-                    {joining ? (
+                    {joining || (autoJoinPending && meetingData.status !== 'live') ? (
                       <Loader2 className="h-5 w-5 animate-spin mr-2" />
                     ) : (
                       <Video className="h-5 w-5 mr-2" />
                     )}
-                    {t('skeleton', 'joinMeetingNow', 'Join Meeting Now')}
+                    {meetingData.status === 'live'
+                      ? t('skeleton', 'joinMeetingNow', 'Join Meeting Now')
+                      : autoJoinPending
+                        ? t('skeleton', 'waitingForHostShort', 'Waiting for the host…')
+                        : t('skeleton', 'joinWhenHostStarts', 'Join — wait for the host')}
                   </Button>
                 </div>
               )}
@@ -835,9 +915,9 @@ const MeetingJoinPage: React.FC = () => {
                   <Clock className="h-8 w-8 text-blue-600 mx-auto" />
                   <p className="font-medium">{t('skeleton', 'meetingScheduled', 'Meeting Scheduled')}</p>
                   <p className="text-sm text-muted-foreground">
-                    {meetingData.scheduled_time
+                    {meetingData.scheduled_time && new Date(meetingData.scheduled_time).getTime() > nowMs
                       ? t('skeleton', 'startsAt', 'Starts at {time}').replace('{time}', formatMeetingTime(meetingData.scheduled_time, meetingData.timezone))
-                      : t('skeleton', 'timeToBeAnnounced', 'Meeting time to be announced')}
+                      : t('skeleton', 'waitingForHostToStartLink', 'The meeting will open as soon as the host starts it.')}
                   </p>
                   {waitingStatus}
                   {meetingData.registration_enabled && (
@@ -1053,11 +1133,13 @@ const MeetingJoinPage: React.FC = () => {
                 <Clock className="h-8 w-8 text-blue-600 mx-auto" />
                 <p className="font-medium">{t('skeleton', 'meetingScheduled', 'Meeting Scheduled')}</p>
                 <p className="text-sm text-muted-foreground">
-                  {meetingData.scheduled_time
+                  {meetingData.scheduled_time && new Date(meetingData.scheduled_time).getTime() > nowMs
                     ? t('skeleton', 'willStartAt', 'This meeting will start at {time}').replace('{time}', formatMeetingTime(meetingData.scheduled_time, meetingData.timezone))
-                    : t('skeleton', 'timeToBeAnnounced', 'Meeting time to be announced')}
+                    : canHost
+                      ? t('skeleton', 'hostCanStartNow', 'You can start the meeting now.')
+                      : t('skeleton', 'waitingForHostToStartLink', 'The meeting will open as soon as the host starts it.')}
                 </p>
-                {waitingStatus}
+                {canHost ? hostStartButton : waitingStatus}
                 {meetingData.registration_enabled && (
                   <>
                     <div className="flex justify-center">
@@ -1078,12 +1160,13 @@ const MeetingJoinPage: React.FC = () => {
             )}
 
             {meetingData.status === 'ended' && (
-              <div className="p-4 bg-gray-50 dark:bg-gray-900/20 rounded-lg text-center">
+              <div className="p-4 bg-gray-50 dark:bg-gray-900/20 rounded-lg text-center space-y-3">
                 <AlertCircle className="h-8 w-8 text-gray-600 mx-auto mb-2" />
                 <p className="font-medium">{t('skeleton', 'meetingEnded', 'Meeting Ended')}</p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {t('skeleton', 'meetingConcluded', 'This meeting has concluded')}
+                  {t('skeleton', 'seriesHasEnded', 'This meeting series has ended')}
                 </p>
+                {canHost && hostStartButton}
               </div>
             )}
           </div>

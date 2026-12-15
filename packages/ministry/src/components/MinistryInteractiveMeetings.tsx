@@ -1937,7 +1937,10 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
           .from('ministry_video_meetings')
           .update({ 
             is_active: true,
-            started_at: new Date().toISOString()
+            started_at: new Date().toISOString(),
+            // Started again: clear the last session's end so the link, the
+            // cards and the reminder cron don't keep reading it as ended.
+            ended_at: null,
           })
           .eq('id', meeting.id);
 
