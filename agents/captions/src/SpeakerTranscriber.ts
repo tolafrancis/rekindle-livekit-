@@ -42,6 +42,14 @@ const PRE_ROLL_MS = 400;
 const GATE_HANGOVER_MS = 1_500;
 const KEEPALIVE_MS = 8_000;
 const IDLE_CLOSE_MS = 60_000;
+// Our own speech check, alongside LiveKit's active-speaker signal. On
+// 2026-12-15 LiveKit stopped reporting active speakers to the agent: audio
+// arrived but the gate never opened, so no captions at all. A frame louder
+// than VOICE_RMS (16-bit samples, about -40 dBFS) counts as voice; VOICE_ONSET_MS
+// of it in a row opens the gate, VOICE_RELEASE_MS of quiet lets it close.
+const VOICE_RMS = 330;
+const VOICE_ONSET_MS = 120;
+const VOICE_RELEASE_MS = 800;
 
 interface BufferedFrame {
   pcm: ArrayBuffer;
@@ -112,6 +120,10 @@ export class SpeakerTranscriber {
   private preRoll: BufferedFrame[] = [];
   private preRollMs = 0;
   private active = false;
+  private livekitActive = false;
+  private voiceActive = false;
+  private loudRunMs = 0;
+  private lastLoudAt = 0;
   private gateOpen = false;
   private gateCloseTimer: NodeJS.Timeout | null = null;
   private idleCloseTimer: NodeJS.Timeout | null = null;
@@ -136,6 +148,35 @@ export class SpeakerTranscriber {
 
   /** Called whenever the room's active-speaker set changes. */
   setActive(active: boolean): void {
+    this.livekitActive = active;
+    this.applyActive();
+  }
+
+  /** Our own voice check from the audio level (see VOICE_RMS). */
+  private detectVoice(frame: AudioFrame, durationMs: number): void {
+    const data = frame.data;
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    const rms = data.length ? Math.sqrt(sum / data.length) : 0;
+    const now = Date.now();
+    if (rms >= VOICE_RMS) {
+      this.loudRunMs += durationMs;
+      this.lastLoudAt = now;
+      if (!this.voiceActive && this.loudRunMs >= VOICE_ONSET_MS) {
+        this.voiceActive = true;
+        this.applyActive();
+      }
+    } else {
+      this.loudRunMs = 0;
+      if (this.voiceActive && now - this.lastLoudAt >= VOICE_RELEASE_MS) {
+        this.voiceActive = false;
+        this.applyActive();
+      }
+    }
+  }
+
+  private applyActive(): void {
+    const active = this.livekitActive || this.voiceActive;
     if (this.closed || active === this.active) return;
     this.active = active;
     if (active) {
@@ -182,6 +223,7 @@ export class SpeakerTranscriber {
       wallMs: Date.now() - durationMs,
       durationMs,
     };
+    this.detectVoice(frame, durationMs);
     if (this.gateOpen) {
       this.ensureDeepgram().send(buffered);
       return;
