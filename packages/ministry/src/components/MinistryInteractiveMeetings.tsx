@@ -2637,6 +2637,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
         open={!!participantsMeeting}
         onClose={() => setParticipantsMeeting(null)}
         meetingKind="ministry_meeting"
+        title={participantsMeeting?.title}
       />
 
       {/* AI Insights Dialog - view post-session insights for any meeting */}
