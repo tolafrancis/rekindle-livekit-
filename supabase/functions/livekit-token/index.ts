@@ -64,7 +64,10 @@ const MEETING_PARTICIPANT_CAP = 150;
 // Large Webinars, addon_type 'large_audience' (meetings 300, webinars
 // 300 live / 500 total). Defaults (no plan
 // row found) are the old flat values, so a lookup failure never blocks.
-const LARGE_AUDIENCE = { meetingCap: 300, liveSeats: 300, audienceCap: 500 };
+// Live seats 100 (Tola, 2026-12-16): webinar add-on attendees past the plan's
+// own live seats watch the stream, which keeps a full hour around $12. Not
+// shown to users; the billing page only shows the total.
+const LARGE_AUDIENCE = { meetingCap: 300, liveSeats: 100, audienceCap: 500 };
 interface AudienceLimits { meetingCap: number; liveSeats: number; audienceCap: number; largeAudience: boolean }
 
 async function audienceLimitsFor(
@@ -83,7 +86,7 @@ async function audienceLimitsFor(
       admin.from('ministry_subscriptions').select('plan_type')
         .eq('ministry_id', ministryId).eq('status', 'active')
         .order('created_at', { ascending: false }).limit(1).maybeSingle(),
-      admin.from('ministry_addons').select('addon_type')
+      admin.from('ministry_addons').select('addon_type, unit_participants')
         .eq('ministry_id', ministryId).in('addon_type', ['large_audience', 'large_meetings']).eq('status', 'active'),
     ]);
     const planSlug = (sub as { plan_type?: string } | null)?.plan_type;
@@ -96,13 +99,18 @@ async function audienceLimitsFor(
       if (p?.webinar_live_seats) limits.liveSeats = p.webinar_live_seats;
       if (p?.webinar_audience_cap) limits.audienceCap = p.webinar_audience_cap;
     }
-    const types = ((addon as { addon_type: string }[] | null) ?? []).map((a) => a.addon_type);
+    const addonRows = (addon as { addon_type: string; unit_participants: number | null }[] | null) ?? [];
+    const types = addonRows.map((a) => a.addon_type);
     // Large Meetings ($7) or Large Webinars ($14) both raise meetings to 300.
     if (types.length > 0) limits.meetingCap = Math.max(limits.meetingCap, LARGE_AUDIENCE.meetingCap);
     if (types.includes('large_audience')) {
       limits.largeAudience = true;
       limits.liveSeats = Math.max(limits.liveSeats, LARGE_AUDIENCE.liveSeats);
-      limits.audienceCap = Math.max(limits.audienceCap, LARGE_AUDIENCE.audienceCap);
+      // Webinar size is the add-on row's unit_participants: 500, or 1,000
+      // for the 1,000-attendee add-on (0445). Live seats: plan's own or 100.
+      const size = Math.max(...addonRows.filter((a) => a.addon_type === 'large_audience')
+        .map((a) => a.unit_participants ?? LARGE_AUDIENCE.audienceCap));
+      limits.audienceCap = Math.max(limits.audienceCap, size);
     }
   } catch (e) {
     console.error('[livekit-token] audience limits lookup failed, using defaults:', e);

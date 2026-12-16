@@ -17,7 +17,7 @@ import { supabase } from '@rekindle/supabase';
 import { useAuth } from '@rekindle/features/AuthContext';
 import { zonedWallTimeToUtcISO, utcISOToZonedInputValue, guessUserTimeZone, commonTimeZones } from '@rekindle/features/meetingTime';
 import { getMinistryEntitlements } from '@rekindle/auth/ministryEntitlements';
-import { fetchMinistryAudience, LARGE_AUDIENCE_LIMITS } from '@rekindle/features/ministryBilling';
+import { fetchMinistryAudience } from '@rekindle/features/ministryBilling';
 import {
   createWebinarSpeaker, saveWebinarCohostLink, notifyWebinarReplay, normalizeReplayVisibility,
   type MinistryWebinar, type WebinarReplayVisibility,
@@ -313,11 +313,8 @@ export function CreateWebinarWizard({ ministryId, isOpen, onClose, onSuccess, we
 
         {audience?.audienceCap != null && !accessReason && (
           <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-            Your plan: up to <span className="font-medium text-foreground">{audience.audienceCap.toLocaleString()} attendees</span>
-            {audience.liveSeats != null && audience.liveSeats < audience.audienceCap
-              ? `, the first ${audience.liveSeats.toLocaleString()} watch live and the rest on the stream (a few seconds behind).`
-              : ', all watching live.'}
-            {!audience.largeAudience && ` Need more? Add Large Webinars in Billing for ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live).`}
+            Your plan: up to <span className="font-medium text-foreground">{audience.audienceCap.toLocaleString()} attendees</span>.
+            {audience.audienceCap < 1000 && ' Need more? Add a webinar add-on in Billing for up to 1,000.'}
           </p>
         )}
 
