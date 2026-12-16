@@ -4,6 +4,7 @@ import {
   type LocalVideoTrack, type LocalAudioTrack,
 } from 'livekit-client';
 import { BackgroundBlur, VirtualBackground } from '@livekit/track-processors';
+import { isInAppBrowser, OVERLAY_STEP } from '../mediaPermissionHelp';
 import { Button } from '@rekindle/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@rekindle/ui/select';
 import { Mic, MicOff, Video, VideoOff, Sparkles, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
@@ -205,17 +206,30 @@ export const MeetingBackstage: React.FC<MeetingBackstageProps> = ({ userName, on
   }, [attempt]);
 
   const switchCamera = async (deviceId: string) => {
-    setCameraDeviceId(deviceId);
+    // Release the current camera first: most phones can't open a second
+    // camera while one is in use, so the switch failed (NotReadableError)
+    // and the broken pick was carried into the meeting (2026-12-16).
     const old = videoTrackRef.current;
+    old?.stop();
+    videoTrackRef.current = null;
+    let next: Awaited<ReturnType<typeof createLocalVideoTrack>> | null = null;
     try {
-      const next = await createLocalVideoTrack({ deviceId });
-      videoTrackRef.current = next;
-      if (videoRef.current) next.attach(videoRef.current);
-      if (!cameraOn) await next.mute();
-      if (background !== 'none') { setApplyingBackground(true); await applyBackground(next, background).finally(() => setApplyingBackground(false)); }
-    } finally {
-      old?.stop();
+      next = await createLocalVideoTrack({ deviceId });
+      setCameraDeviceId(deviceId);
+    } catch (e) {
+      console.warn('[MeetingBackstage] camera switch failed, back to the default camera:', e);
+      try {
+        next = await createLocalVideoTrack({});
+        setCameraDeviceId(next.mediaStreamTrack.getSettings().deviceId);
+      } catch (e2) {
+        setCamStatus(deviceStatusFromError(e2));
+        return;
+      }
     }
+    videoTrackRef.current = next;
+    if (videoRef.current) next.attach(videoRef.current);
+    if (!cameraOn) await next.mute();
+    if (background !== 'none') { setApplyingBackground(true); await applyBackground(next, background).catch(() => {}).finally(() => setApplyingBackground(false)); }
   };
 
   const switchMic = async (deviceId: string) => {
@@ -346,6 +360,16 @@ export const MeetingBackstage: React.FC<MeetingBackstageProps> = ({ userName, on
                         ? t('meetingBackstage', 'micMissing', 'No microphone was found.')
                         : t('meetingBackstage', 'micError', "Your microphone couldn't be started — another app may be using it.")}
                     {' '}{t('meetingBackstage', 'joinMicOff', "You'll join muted")}.
+                  </p>
+                )}
+                {isInAppBrowser() && (
+                  <p className="text-amber-200/90 font-medium">
+                    {t('meetingBackstage', 'inAppBrowser', 'You opened this link inside another app (like WhatsApp, Facebook or Instagram), which often blocks the camera and mic. Tap the menu (⋮ or ...) and choose "Open in Chrome" or "Open in Safari", then join again.')}
+                  </p>
+                )}
+                {(camStatus === 'blocked' || micStatus === 'blocked') && /Android/i.test(navigator.userAgent) && (
+                  <p className="text-amber-200/90 font-medium">
+                    {t('meetingBackstage', 'overlayHelp', OVERLAY_STEP)}
                   </p>
                 )}
                 {(camStatus === 'blocked' || micStatus === 'blocked') && (

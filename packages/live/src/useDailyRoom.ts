@@ -11,6 +11,19 @@ import { supabase } from '@rekindle/supabase';
 import { useAuth } from '@rekindle/features/AuthContext';
 import { toast } from '@rekindle/ui/use-toast';
 import { createVideoWrapper, isLiveKitBackend } from './videoBackend';
+import { isMediaPermissionBlocked, isPermissionDeniedError, isPermissionDismissedError, mediaPermissionToast, type MediaPermissionKind } from './mediaPermissionHelp';
+
+// One toast per media problem at a time. A user clicking the mic button while
+// the browser blocks it got the same "Permission denied" toast stacked three
+// times (2026-12-16); a repeat now replaces the one on screen.
+const openMediaToasts = new Map<string, { dismiss: () => void }>();
+function showMediaToast(key: string, props: Parameters<typeof toast>[0]) {
+  openMediaToasts.get(key)?.dismiss();
+  openMediaToasts.set(key, toast(props));
+}
+function showMediaPermissionToast(kind: MediaPermissionKind, dismissed = false) {
+  showMediaToast(`permission-${kind}`, { ...mediaPermissionToast(kind, dismissed), variant: 'destructive', duration: 20000 });
+}
 import { NativeScreenShare } from './NativeScreenShare';
 import type { IVideoRoomWrapper, LiveCaptionSegment, NormalizedParticipant, TrackAttachSource, DisconnectKind } from '@rekindle/types/videoRoom';
 import type { LiveCaptionsBridge } from './useLiveCaptions';
@@ -986,11 +999,18 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
         onCameraError: (event) => {
           console.error('[Daily] Wrapper: Camera error', event);
           setIsCameraOn(false);
-          toast({
-            title: 'Camera Error',
-            description: event?.errorMsg?.errorMsg || 'Failed to access camera',
-            variant: 'destructive'
-          });
+          if (isPermissionDeniedError(event)) {
+            showMediaPermissionToast('camera', isPermissionDismissedError(event));
+            return;
+          }
+          const name = String(event?.name ?? '');
+          const description =
+            name === 'NotReadableError' || name === 'AbortError'
+              ? 'Your camera is being used by another app (Zoom, Teams, another tab or the phone camera). Close it and try again.'
+              : name === 'NotFoundError' || name === 'OverconstrainedError'
+                ? "No camera was found. Check it's connected, then try again."
+                : event?.errorMsg?.errorMsg || event?.message || 'Failed to access camera';
+          showMediaToast('camera-error', { title: "Couldn't turn on your camera", description, variant: 'destructive' });
         },
         onError: live((event: any) => {
           console.error('[Daily] Wrapper: Error', event);
@@ -1000,7 +1020,11 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
         // toast, never the full-screen connection error (2026-10-10).
         onWarning: live((message: string) => {
           console.warn('[Daily] Wrapper: Warning', message);
-          toast({ title: 'Something went wrong', description: message, variant: 'destructive' });
+          showMediaToast(`warning-${message}`, { title: 'Something went wrong', description: message, variant: 'destructive' });
+        }),
+        onMediaPermissionDenied: live((kind: MediaPermissionKind, dismissed?: boolean) => {
+          console.warn('[Daily] Wrapper: permission denied for', kind, dismissed ? '(dismissed)' : '');
+          showMediaPermissionToast(kind, dismissed);
         }),
         onScreenShareStopped: live(() => setIsScreenSharing(false)),
         onData: (data: any, fromIdentity?: string) => {
@@ -2280,6 +2304,13 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
       return;
     }
 
+    // Blocked in the browser: there will be no prompt and no mic, so show
+    // how to unblock it now instead of failing silently (2026-12-16).
+    if (!isMicOn && await isMediaPermissionBlocked('microphone')) {
+      showMediaPermissionToast('microphone');
+      return;
+    }
+
     try {
       const newState = await wrapper.toggleAudio();
       setIsMicOn(newState);
@@ -2317,6 +2348,11 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
         description: 'Your video has been disabled by the host',
         variant: 'destructive'
       });
+      return;
+    }
+
+    if (!isCameraOn && await isMediaPermissionBlocked('camera')) {
+      showMediaPermissionToast('camera');
       return;
     }
 

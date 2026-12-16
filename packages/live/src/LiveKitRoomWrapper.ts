@@ -49,6 +49,7 @@ const isDeviceError = (e: unknown) =>
   ['NotFoundError', 'OverconstrainedError', 'NotReadableError', 'AbortError'].includes((e as { name?: string })?.name ?? '');
 
 const errorMessage = (e: unknown, fallback: string) => (e as Error)?.message || fallback;
+import { isPermissionDeniedError, isPermissionDismissedError } from './mediaPermissionHelp';
 import type { ParticipantRole } from '@rekindle/types/liveChannelTypes';
 import { DUCKED_LEVEL, setTranslationDuck } from './translationDuck';
 
@@ -337,16 +338,29 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
           await this.room.switchActiveDevice('audioinput', 'default', false);
           await lp.setMicrophoneEnabled(true);
         } catch (retryErr) {
-          this.callbacks.onWarning?.(`Couldn't turn on your microphone: ${errorMessage(retryErr, 'unknown error')}`);
+          this.reportMicError(retryErr, 'turn on');
         }
       } else {
-        this.callbacks.onWarning?.(`Couldn't ${on ? 'turn on' : 'turn off'} your microphone: ${errorMessage(e, 'unknown error')}`);
+        this.reportMicError(e, on ? 'turn on' : 'turn off');
       }
     } finally {
       this.micOpInFlight = false;
     }
     this.syncLocalMediaState();
     return this.localAudioEnabled;
+  }
+
+  /** A blocked mic gets the "how to allow it" message; anything else the raw error. */
+  private reportMicError(e: unknown, action: string): void {
+    if (isPermissionDeniedError(e) && this.callbacks.onMediaPermissionDenied) {
+      this.callbacks.onMediaPermissionDenied('microphone', isPermissionDismissedError(e));
+    } else if (action === 'turn on' && ['NotReadableError', 'AbortError'].includes((e as { name?: string })?.name ?? '')) {
+      this.callbacks.onWarning?.("Couldn't turn on your microphone. Another app (Zoom, Teams, another tab) may be using it: close it and try again.");
+    } else if (action === 'turn on' && ['NotFoundError', 'OverconstrainedError'].includes((e as { name?: string })?.name ?? '')) {
+      this.callbacks.onWarning?.("Couldn't find a microphone. Plug one in or check your device's sound settings, then try again.");
+    } else {
+      this.callbacks.onWarning?.(`Couldn't ${action} your microphone: ${errorMessage(e, 'unknown error')}`);
+    }
   }
 
   async toggleVideo(): Promise<boolean> {
@@ -377,7 +391,25 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
       if (on && this.cameraBackground !== 'none') await this.applyCameraBackground();
       this.syncLocalMediaState();
     } catch (e) {
-      this.callbacks.onCameraError?.(e);
+      // Same as the mic: a camera picked by id (backstage, device menu) can be
+      // gone or busy by now, so try the default camera once before giving up.
+      if (on && this.room && isDeviceError(e)) {
+        console.warn('[LiveKitRoomWrapper] camera publish failed, retrying on the default camera:', e);
+        try {
+          await this.room.switchActiveDevice('videoinput', 'default', false);
+          await lp.setCameraEnabled(
+            true,
+            undefined,
+            this.isHost ? { videoEncoding: LiveKitRoomWrapper.HOST_VIDEO_ENCODING } : undefined,
+          );
+          if (this.cameraBackground !== 'none') await this.applyCameraBackground();
+        } catch (retryErr) {
+          this.callbacks.onCameraError?.(retryErr);
+        }
+      } else {
+        this.callbacks.onCameraError?.(e);
+      }
+      this.syncLocalMediaState();
     } finally {
       this.cameraOpInFlight = false;
     }
@@ -409,7 +441,11 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
         await track.setProcessor(VirtualBackground(this.cameraBackground));
       }
     } catch (e) {
-      this.callbacks.onCameraError?.(e);
+      // The camera itself is fine: only the background effect failed (some
+      // phones can't run it). Reporting it as a camera error turned the
+      // camera button off while video was still going out (2026-12-16).
+      console.warn('[LiveKitRoomWrapper] background effect failed:', e);
+      this.callbacks.onWarning?.("Couldn't apply that background on this device. Your camera is still on.");
     }
   }
 
@@ -1000,7 +1036,10 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
         // reporting them here too toasted twice. A microphone problem used
         // to be shown as "Camera Error" and turned the camera button off.
         if (kind === 'audioinput') {
-          if (!this.micOpInFlight) this.callbacks.onWarning?.(`Microphone problem: ${errorMessage(e, 'unknown error')}`);
+          if (!this.micOpInFlight) {
+            if (isPermissionDeniedError(e) && this.callbacks.onMediaPermissionDenied) this.callbacks.onMediaPermissionDenied('microphone', isPermissionDismissedError(e));
+            else this.callbacks.onWarning?.(`Microphone problem: ${errorMessage(e, 'unknown error')}`);
+          }
           return;
         }
         if (!this.cameraOpInFlight) this.callbacks.onCameraError?.(e);
