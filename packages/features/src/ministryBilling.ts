@@ -48,6 +48,9 @@ export interface MinistryPartnerPlan {
    *  participantCap get the stream). ministry_partner_plans.webinar_live_seats
    *  (0440). null = not set. */
   liveSeats: number | null;
+  /** Meeting participant cap for this plan (meeting_participant_cap, the
+   *  number livekit-token enforces). 2026-12-16: Starter 150, Growth+ 300. */
+  meetingCap: number | null;
   /** Launch offer (0417) intro monthly price; null = no intro price. */
   introUsdPriceMonthly: number | null;
   introNgnPriceMonthly: number | null;
@@ -83,6 +86,7 @@ function mapPlanRow(row: Record<string, unknown>): MinistryPartnerPlan {
     giftAidAddonPriceUsd: row.gift_aid_addon_price_usd != null ? Number(row.gift_aid_addon_price_usd) : null,
     participantCap: row.webinar_audience_cap != null ? Number(row.webinar_audience_cap) : null,
     liveSeats: row.webinar_live_seats != null ? Number(row.webinar_live_seats) : null,
+    meetingCap: row.meeting_participant_cap != null ? Number(row.meeting_participant_cap) : null,
     introUsdPriceMonthly: row.intro_usd_price_monthly != null ? Number(row.intro_usd_price_monthly) : null,
     introNgnPriceMonthly: row.intro_ngn_price_monthly != null ? Number(row.intro_ngn_price_monthly) : null,
     hasStripeIntro: !!row.stripe_intro_coupon_id,
@@ -306,6 +310,36 @@ export function hasLargeAudience(addons: MinistryAddon[]): boolean {
   return addons.some((a) => a.addonType === 'large_audience');
 }
 
+/** Webinar audience from the ministry's Large Webinars add-ons: the row's
+ *  unit_participants (500, or 1,000 for the 1,000-attendee add-on, 0445).
+ *  0 when it has none. Same rule as livekit-token. */
+export function largeAudienceCap(addons: MinistryAddon[]): number {
+  return addons
+    .filter((a) => a.addonType === 'large_audience')
+    .reduce((max, a) => Math.max(max, a.unitParticipants ?? LARGE_AUDIENCE_LIMITS.audienceCap), 0);
+}
+
+/** A ministry's meeting cap: its plan's meeting_participant_cap (Starter 150,
+ *  Growth+ 300), raised to 300 by Large Meetings / Large Webinars. Same rule
+ *  as livekit-token's audienceLimitsFor. */
+export async function fetchMinistryMeetingCap(ministryId: string): Promise<number> {
+  const [{ data: sub }, { addons }] = await Promise.all([
+    supabase.from('ministry_subscriptions').select('plan_type')
+      .eq('ministry_id', ministryId).eq('status', 'active')
+      .order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    fetchMinistryAddons(ministryId),
+  ]);
+  let cap = BASE_MEETING_CAP;
+  const slug = (sub as { plan_type?: string } | null)?.plan_type;
+  if (slug) {
+    const { data: plan } = await supabase.from('ministry_partner_plans')
+      .select('meeting_participant_cap').eq('slug', slug).maybeSingle();
+    const planCap = (plan as { meeting_participant_cap?: number | null } | null)?.meeting_participant_cap;
+    if (planCap) cap = planCap;
+  }
+  return hasLargeMeetings(addons) ? Math.max(cap, LARGE_AUDIENCE_LIMITS.meetingCap) : cap;
+}
+
 /** Meetings up to 300: Large Meetings ($7) or Large Webinars ($14). */
 export function hasLargeMeetings(addons: MinistryAddon[]): boolean {
   return addons.some((a) => a.addonType === 'large_meetings' || a.addonType === 'large_audience');
@@ -325,7 +359,7 @@ export async function fetchMinistryAudience(
   let audienceCap = plan?.participantCap ?? null;
   if (large) {
     liveSeats = Math.max(LARGE_AUDIENCE_LIMITS.liveSeats, liveSeats ?? 0);
-    audienceCap = Math.max(LARGE_AUDIENCE_LIMITS.audienceCap, audienceCap ?? 0);
+    audienceCap = Math.max(largeAudienceCap(addons), audienceCap ?? 0);
   }
   return { liveSeats, audienceCap, largeAudience: large };
 }
