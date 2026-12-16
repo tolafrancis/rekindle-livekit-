@@ -203,6 +203,21 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
   const largeMeetingsItem = audienceAddons.find((i) => i.addonType === 'large_meetings') ?? null;
   const addonPrice = (item: MinistryAddonCatalogItem) =>
     money(isNigeria && item.priceNgn != null ? item.priceNgn : item.priceUsd, isNigeria && item.priceNgn != null ? 'NGN' : 'USD');
+  // "Starter $12 + Large Meetings $7 = $19/mo": priced against the ministry's
+  // current plan, or the cheapest plan when it has none yet. Always monthly,
+  // in the plan's currency (Naira only when the plan and add-on both have it).
+  const bundleBase = (isPaid ? currentPlan : null)
+    ?? [...plans].sort((a, b) => resolvePlanPricing(a, 'US', 'monthly').amount - resolvePlanPricing(b, 'US', 'monthly').amount)[0]
+    ?? null;
+  const bundleFor = (item: MinistryAddonCatalogItem) => {
+    if (!bundleBase) return null;
+    const base = resolvePlanPricing(bundleBase, cardCountry(bundleBase), 'monthly');
+    const addon = base.currency === 'NGN' && item.priceNgn != null ? item.priceNgn : item.priceUsd;
+    const currency = base.currency === 'NGN' && item.priceNgn == null ? 'USD' : base.currency;
+    const planAmount = currency === base.currency ? base.amount : resolvePlanPricing(bundleBase, 'US', 'monthly').amount;
+    const name = item.addonType === 'large_meetings' ? 'Large Meetings' : 'Large Webinars';
+    return `${bundleBase.name} ${money(planAmount, currency)} + ${name} ${money(addon, currency)} = ${money(planAmount + addon, currency)}/mo`;
+  };
 
   // Launch offer: shown to ministries without a paid plan on monthly
   // billing. ministry-checkout makes the final eligibility check.
@@ -520,13 +535,15 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
                 return (
                   <div key={item.id} className="flex items-center justify-between gap-3 rounded-md border bg-background p-3">
                     <div>
-                      <p className="text-sm font-medium">{item.addonType === 'large_meetings' ? 'Large Meetings' : 'Large Webinars'}</p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-sm font-medium">
                         {item.addonType === 'large_meetings'
-                          ? `Meetings up to ${LARGE_AUDIENCE_LIMITS.meetingCap} people.`
-                          : `Webinars up to ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live), plus meetings up to ${LARGE_AUDIENCE_LIMITS.meetingCap}.`}
+                          ? `${LARGE_AUDIENCE_LIMITS.meetingCap}-person meetings`
+                          : `Webinars of ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} watching live) plus ${LARGE_AUDIENCE_LIMITS.meetingCap}-person meetings`}
                       </p>
-                      <p className="text-xs font-medium">+{addonPrice(item)}/mo</p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.addonType === 'large_meetings' ? 'Large Meetings' : 'Large Webinars'} add-on, +{addonPrice(item)}/mo
+                      </p>
+                      {bundleFor(item) && <p className="text-sm font-semibold text-purple-700">{bundleFor(item)}</p>}
                     </div>
                     {owned ? (
                       <Badge variant="secondary">Active</Badge>
@@ -545,7 +562,9 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
               })}
             </div>
             {!isPaid && (
-              <p className="text-xs text-muted-foreground">Pick a plan above first, then add this from here.</p>
+              <p className="text-xs text-muted-foreground">
+                To set this up: choose a plan above (Starter is the cheapest) and pay by card, then come back here and tap Add. The add-on is billed with your plan each month.
+              </p>
             )}
           </CardContent>
         </Card>
