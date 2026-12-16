@@ -15,6 +15,7 @@ import { MeetingControlsMenu } from './MeetingControlsMenu';
 import { LiveScriptureSidebar } from './LiveScriptureSidebar';
 import { ScreenShareControls, type ScreenShareControlsHandle } from './ScreenShareControls';
 import { ParticipantStrip } from './ParticipantStrip';
+import { MeetingCapacityBanner } from './MeetingCapacityBanner';
 import { MeetingBackstage, type BackstageReadyState } from './MeetingBackstage';
 import type { ScriptureControlState } from './FloatingTranslationButton';
 import { gridColumns, resolveStage } from '../layout/meetingLayout';
@@ -1304,6 +1305,8 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
     localParticipant,
     remoteParticipants,
     participantCount,
+    meetingCapacity,
+    capacityTurnedAway,
     hasTranslationBot,
     waitingRoomParticipants,
     meetingSettings,
@@ -3051,6 +3054,19 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           </div>
         )}
 
+
+        {/* Host-only: meeting almost full / someone turned away, with an
+            upgrade button (ministry meetings; 2026-12-16). */}
+        {isModerator && meetingCapacity && (
+          <div className="pointer-events-auto absolute left-1/2 top-14 z-30 -translate-x-1/2 sm:top-20">
+            <MeetingCapacityBanner
+              participantCount={participantCount}
+              cap={meetingCapacity.cap}
+              upgrade={meetingCapacity.upgrade}
+              turnedAway={capacityTurnedAway}
+            />
+          </div>
+        )}
 
         {/* Top bar. Extra right padding reserves room for the wrapper's top-right
             Copy Link / End for All buttons so the meeting's own right controls
