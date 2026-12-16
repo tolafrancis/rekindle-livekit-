@@ -4,7 +4,7 @@ import {
   type LocalVideoTrack, type LocalAudioTrack,
 } from 'livekit-client';
 import { BackgroundBlur, VirtualBackground } from '@livekit/track-processors';
-import { isInAppBrowser } from '../mediaPermissionHelp';
+import { isInAppBrowser, OVERLAY_STEP } from '../mediaPermissionHelp';
 import { Button } from '@rekindle/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@rekindle/ui/select';
 import { Mic, MicOff, Video, VideoOff, Sparkles, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
@@ -365,6 +365,11 @@ export const MeetingBackstage: React.FC<MeetingBackstageProps> = ({ userName, on
                 {isInAppBrowser() && (
                   <p className="text-amber-200/90 font-medium">
                     {t('meetingBackstage', 'inAppBrowser', 'You opened this link inside another app (like WhatsApp, Facebook or Instagram), which often blocks the camera and mic. Tap the menu (⋮ or ...) and choose "Open in Chrome" or "Open in Safari", then join again.')}
+                  </p>
+                )}
+                {(camStatus === 'blocked' || micStatus === 'blocked') && /Android/i.test(navigator.userAgent) && (
+                  <p className="text-amber-200/90 font-medium">
+                    {t('meetingBackstage', 'overlayHelp', OVERLAY_STEP)}
                   </p>
                 )}
                 {(camStatus === 'blocked' || micStatus === 'blocked') && (

@@ -37,6 +37,18 @@ export async function isMediaPermissionBlocked(kind: MediaPermissionKind): Promi
   }
 }
 
+/** Chrome/Brave on Android: the prompt was closed without an answer, or
+ *  couldn't be answered at all. Android refuses taps on a permission prompt
+ *  while another app draws on top of the screen (chat bubbles, a screen
+ *  recorder, screen-filter/night-light apps) and says "This site can't ask
+ *  for your permission"; the page then gets "Permission dismissed". Seen in a
+ *  user's screen recording on Brave/Android, 2026-12-16. */
+export const isPermissionDismissedError = (e: unknown): boolean =>
+  /dismissed/i.test((e as { message?: string } | null | undefined)?.message ?? '');
+
+export const OVERLAY_STEP =
+  'If your phone said "This site can\'t ask for your permission": close any floating bubbles or apps drawing over the screen (chat bubbles, screen recorder, screen filter or night-light apps), then tap the button again and choose Allow.';
+
 type Platform = 'android-app' | 'ios-app' | 'ios-web' | 'android-web' | 'mac' | 'windows' | 'other';
 
 function detectPlatform(): Platform {
@@ -105,6 +117,7 @@ function braveSteps(kind: MediaPermissionKind): string[] {
   switch (detectPlatform()) {
     case 'android-web':
       return [
+        OVERLAY_STEP,
         `Tap the icon to the left of the web address > Site settings (or Permissions) > ${Device} > Allow.`,
         shields,
         `Still blocked? Open your phone's Settings > Apps > Brave > Permissions > ${Device} > Allow. Then reload the page.`,
@@ -162,6 +175,7 @@ function platformSteps(kind: MediaPermissionKind): string[] {
       ];
     case 'android-web':
       return [
+        OVERLAY_STEP,
         `Tap the settings icon to the left of the web address > Permissions > ${Device} > Allow, then reload the page.`,
         `Still blocked? Open your phone's Settings > Apps > ${browser === 'your browser' ? 'your browser' : browser} > Permissions > ${Device} > Allow.`,
       ];
@@ -181,13 +195,19 @@ function platformSteps(kind: MediaPermissionKind): string[] {
 }
 
 /** Title + description for the toast (description renders as a numbered list). */
-export function mediaPermissionToast(kind: MediaPermissionKind) {
+export function mediaPermissionToast(kind: MediaPermissionKind, dismissed = false) {
   const steps = getMediaPermissionSteps(kind);
   return {
-    title: kind === 'microphone' ? 'Your microphone is blocked' : 'Your camera is blocked',
+    title: dismissed
+      ? `Your ${kind} wasn't allowed`
+      : kind === 'microphone' ? 'Your microphone is blocked' : 'Your camera is blocked',
     description: (
       <div className="space-y-1">
-        <p>Your device didn't let ReKindle use your {kind}. To fix it:</p>
+        <p>
+          {dismissed
+            ? `The permission pop-up closed before your ${kind} was allowed. To fix it:`
+            : `Your device didn't let ReKindle use your ${kind}. To fix it:`}
+        </p>
         <ol className="list-decimal pl-4 space-y-1">
           {steps.map((s) => (
             <li key={s}>{s}</li>

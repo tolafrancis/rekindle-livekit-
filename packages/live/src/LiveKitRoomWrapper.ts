@@ -49,7 +49,7 @@ const isDeviceError = (e: unknown) =>
   ['NotFoundError', 'OverconstrainedError', 'NotReadableError', 'AbortError'].includes((e as { name?: string })?.name ?? '');
 
 const errorMessage = (e: unknown, fallback: string) => (e as Error)?.message || fallback;
-import { isPermissionDeniedError } from './mediaPermissionHelp';
+import { isPermissionDeniedError, isPermissionDismissedError } from './mediaPermissionHelp';
 import type { ParticipantRole } from '@rekindle/types/liveChannelTypes';
 import { DUCKED_LEVEL, setTranslationDuck } from './translationDuck';
 
@@ -353,7 +353,7 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
   /** A blocked mic gets the "how to allow it" message; anything else the raw error. */
   private reportMicError(e: unknown, action: string): void {
     if (isPermissionDeniedError(e) && this.callbacks.onMediaPermissionDenied) {
-      this.callbacks.onMediaPermissionDenied('microphone');
+      this.callbacks.onMediaPermissionDenied('microphone', isPermissionDismissedError(e));
     } else if (action === 'turn on' && ['NotReadableError', 'AbortError'].includes((e as { name?: string })?.name ?? '')) {
       this.callbacks.onWarning?.("Couldn't turn on your microphone. Another app (Zoom, Teams, another tab) may be using it: close it and try again.");
     } else if (action === 'turn on' && ['NotFoundError', 'OverconstrainedError'].includes((e as { name?: string })?.name ?? '')) {
@@ -1037,7 +1037,7 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
         // to be shown as "Camera Error" and turned the camera button off.
         if (kind === 'audioinput') {
           if (!this.micOpInFlight) {
-            if (isPermissionDeniedError(e) && this.callbacks.onMediaPermissionDenied) this.callbacks.onMediaPermissionDenied('microphone');
+            if (isPermissionDeniedError(e) && this.callbacks.onMediaPermissionDenied) this.callbacks.onMediaPermissionDenied('microphone', isPermissionDismissedError(e));
             else this.callbacks.onWarning?.(`Microphone problem: ${errorMessage(e, 'unknown error')}`);
           }
           return;

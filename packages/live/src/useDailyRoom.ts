@@ -11,7 +11,7 @@ import { supabase } from '@rekindle/supabase';
 import { useAuth } from '@rekindle/features/AuthContext';
 import { toast } from '@rekindle/ui/use-toast';
 import { createVideoWrapper, isLiveKitBackend } from './videoBackend';
-import { isMediaPermissionBlocked, isPermissionDeniedError, mediaPermissionToast, type MediaPermissionKind } from './mediaPermissionHelp';
+import { isMediaPermissionBlocked, isPermissionDeniedError, isPermissionDismissedError, mediaPermissionToast, type MediaPermissionKind } from './mediaPermissionHelp';
 
 // One toast per media problem at a time. A user clicking the mic button while
 // the browser blocks it got the same "Permission denied" toast stacked three
@@ -21,8 +21,8 @@ function showMediaToast(key: string, props: Parameters<typeof toast>[0]) {
   openMediaToasts.get(key)?.dismiss();
   openMediaToasts.set(key, toast(props));
 }
-function showMediaPermissionToast(kind: MediaPermissionKind) {
-  showMediaToast(`permission-${kind}`, { ...mediaPermissionToast(kind), variant: 'destructive', duration: 20000 });
+function showMediaPermissionToast(kind: MediaPermissionKind, dismissed = false) {
+  showMediaToast(`permission-${kind}`, { ...mediaPermissionToast(kind, dismissed), variant: 'destructive', duration: 20000 });
 }
 import { NativeScreenShare } from './NativeScreenShare';
 import type { IVideoRoomWrapper, LiveCaptionSegment, NormalizedParticipant, TrackAttachSource, DisconnectKind } from '@rekindle/types/videoRoom';
@@ -988,7 +988,7 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
           console.error('[Daily] Wrapper: Camera error', event);
           setIsCameraOn(false);
           if (isPermissionDeniedError(event)) {
-            showMediaPermissionToast('camera');
+            showMediaPermissionToast('camera', isPermissionDismissedError(event));
             return;
           }
           const name = String(event?.name ?? '');
@@ -1010,9 +1010,9 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
           console.warn('[Daily] Wrapper: Warning', message);
           showMediaToast(`warning-${message}`, { title: 'Something went wrong', description: message, variant: 'destructive' });
         }),
-        onMediaPermissionDenied: live((kind: MediaPermissionKind) => {
-          console.warn('[Daily] Wrapper: permission denied for', kind);
-          showMediaPermissionToast(kind);
+        onMediaPermissionDenied: live((kind: MediaPermissionKind, dismissed?: boolean) => {
+          console.warn('[Daily] Wrapper: permission denied for', kind, dismissed ? '(dismissed)' : '');
+          showMediaPermissionToast(kind, dismissed);
         }),
         onScreenShareStopped: live(() => setIsScreenSharing(false)),
         onData: (data: any, fromIdentity?: string) => {
