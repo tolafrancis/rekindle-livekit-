@@ -47,7 +47,31 @@ function browserName(): string {
   return 'your browser';
 }
 
+/** Links opened inside WhatsApp, Facebook, Instagram etc. load in that app's
+ *  own browser, which often can't use the camera or mic at all, even after
+ *  "Allow". The fix there is to open the link in Chrome or Safari. */
+export function isInAppBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  try {
+    if (Capacitor.isNativePlatform()) return false;
+  } catch {
+    /* not in the app */
+  }
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|FB_IAB|FBIOS|Instagram|WhatsApp|Line\/|Snapchat|TikTok|musical_ly|Twitter|LinkedInApp|; wv\)/i.test(ua);
+}
+
 export function getMediaPermissionSteps(kind: MediaPermissionKind): string[] {
+  const steps = platformSteps(kind);
+  if (isInAppBrowser()) {
+    steps.unshift(
+      'You opened this link inside another app (like WhatsApp, Facebook or Instagram), which often blocks the camera and mic. Tap the menu (⋮ or ...) and choose "Open in Chrome" or "Open in Safari", then join again.',
+    );
+  }
+  return steps;
+}
+
+function platformSteps(kind: MediaPermissionKind): string[] {
   const Device = kind === 'microphone' ? 'Microphone' : 'Camera';
   const platform = detectPlatform();
   const browser = browserName();

@@ -354,6 +354,10 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
   private reportMicError(e: unknown, action: string): void {
     if (isPermissionDeniedError(e) && this.callbacks.onMediaPermissionDenied) {
       this.callbacks.onMediaPermissionDenied('microphone');
+    } else if (action === 'turn on' && ['NotReadableError', 'AbortError'].includes((e as { name?: string })?.name ?? '')) {
+      this.callbacks.onWarning?.("Couldn't turn on your microphone. Another app (Zoom, Teams, another tab) may be using it: close it and try again.");
+    } else if (action === 'turn on' && ['NotFoundError', 'OverconstrainedError'].includes((e as { name?: string })?.name ?? '')) {
+      this.callbacks.onWarning?.("Couldn't find a microphone. Plug one in or check your device's sound settings, then try again.");
     } else {
       this.callbacks.onWarning?.(`Couldn't ${action} your microphone: ${errorMessage(e, 'unknown error')}`);
     }
@@ -387,7 +391,25 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
       if (on && this.cameraBackground !== 'none') await this.applyCameraBackground();
       this.syncLocalMediaState();
     } catch (e) {
-      this.callbacks.onCameraError?.(e);
+      // Same as the mic: a camera picked by id (backstage, device menu) can be
+      // gone or busy by now, so try the default camera once before giving up.
+      if (on && this.room && isDeviceError(e)) {
+        console.warn('[LiveKitRoomWrapper] camera publish failed, retrying on the default camera:', e);
+        try {
+          await this.room.switchActiveDevice('videoinput', 'default', false);
+          await lp.setCameraEnabled(
+            true,
+            undefined,
+            this.isHost ? { videoEncoding: LiveKitRoomWrapper.HOST_VIDEO_ENCODING } : undefined,
+          );
+          if (this.cameraBackground !== 'none') await this.applyCameraBackground();
+        } catch (retryErr) {
+          this.callbacks.onCameraError?.(retryErr);
+        }
+      } else {
+        this.callbacks.onCameraError?.(e);
+      }
+      this.syncLocalMediaState();
     } finally {
       this.cameraOpInFlight = false;
     }
@@ -419,7 +441,11 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
         await track.setProcessor(VirtualBackground(this.cameraBackground));
       }
     } catch (e) {
-      this.callbacks.onCameraError?.(e);
+      // The camera itself is fine: only the background effect failed (some
+      // phones can't run it). Reporting it as a camera error turned the
+      // camera button off while video was still going out (2026-12-16).
+      console.warn('[LiveKitRoomWrapper] background effect failed:', e);
+      this.callbacks.onWarning?.("Couldn't apply that background on this device. Your camera is still on.");
     }
   }
 

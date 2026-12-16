@@ -991,11 +991,14 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
             showMediaPermissionToast('camera');
             return;
           }
-          showMediaToast('camera-error', {
-            title: 'Camera Error',
-            description: event?.errorMsg?.errorMsg || 'Failed to access camera',
-            variant: 'destructive'
-          });
+          const name = String(event?.name ?? '');
+          const description =
+            name === 'NotReadableError' || name === 'AbortError'
+              ? 'Your camera is being used by another app (Zoom, Teams, another tab or the phone camera). Close it and try again.'
+              : name === 'NotFoundError' || name === 'OverconstrainedError'
+                ? "No camera was found. Check it's connected, then try again."
+                : event?.errorMsg?.errorMsg || event?.message || 'Failed to access camera';
+          showMediaToast('camera-error', { title: "Couldn't turn on your camera", description, variant: 'destructive' });
         },
         onError: live((event: any) => {
           console.error('[Daily] Wrapper: Error', event);

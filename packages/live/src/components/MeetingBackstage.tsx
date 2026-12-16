@@ -4,6 +4,7 @@ import {
   type LocalVideoTrack, type LocalAudioTrack,
 } from 'livekit-client';
 import { BackgroundBlur, VirtualBackground } from '@livekit/track-processors';
+import { isInAppBrowser } from '../mediaPermissionHelp';
 import { Button } from '@rekindle/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@rekindle/ui/select';
 import { Mic, MicOff, Video, VideoOff, Sparkles, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
@@ -346,6 +347,11 @@ export const MeetingBackstage: React.FC<MeetingBackstageProps> = ({ userName, on
                         ? t('meetingBackstage', 'micMissing', 'No microphone was found.')
                         : t('meetingBackstage', 'micError', "Your microphone couldn't be started — another app may be using it.")}
                     {' '}{t('meetingBackstage', 'joinMicOff', "You'll join muted")}.
+                  </p>
+                )}
+                {isInAppBrowser() && (
+                  <p className="text-amber-200/90 font-medium">
+                    {t('meetingBackstage', 'inAppBrowser', 'You opened this link inside another app (like WhatsApp, Facebook or Instagram), which often blocks the camera and mic. Tap the menu (⋮ or ...) and choose "Open in Chrome" or "Open in Safari", then join again.')}
                   </p>
                 )}
                 {(camStatus === 'blocked' || micStatus === 'blocked') && (
