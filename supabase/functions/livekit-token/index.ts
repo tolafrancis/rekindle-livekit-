@@ -64,7 +64,10 @@ const MEETING_PARTICIPANT_CAP = 150;
 // Large Webinars, addon_type 'large_audience' (meetings 300, webinars
 // 300 live / 500 total). Defaults (no plan
 // row found) are the old flat values, so a lookup failure never blocks.
-const LARGE_AUDIENCE = { meetingCap: 300, liveSeats: 300, audienceCap: 500 };
+// Live seats 100 (Tola, 2026-12-16): webinar add-on attendees past the plan's
+// own live seats watch the stream, which keeps a full hour around $12. Not
+// shown to users; the billing page only shows the total.
+const LARGE_AUDIENCE = { meetingCap: 300, liveSeats: 100, audienceCap: 500 };
 interface AudienceLimits { meetingCap: number; liveSeats: number; audienceCap: number; largeAudience: boolean }
 
 async function audienceLimitsFor(
@@ -104,7 +107,7 @@ async function audienceLimitsFor(
       limits.largeAudience = true;
       limits.liveSeats = Math.max(limits.liveSeats, LARGE_AUDIENCE.liveSeats);
       // Webinar size is the add-on row's unit_participants: 500, or 1,000
-      // for the 1,000-attendee add-on (0445). Live seats stay 300.
+      // for the 1,000-attendee add-on (0445). Live seats: plan's own or 100.
       const size = Math.max(...addonRows.filter((a) => a.addon_type === 'large_audience')
         .map((a) => a.unit_participants ?? LARGE_AUDIENCE.audienceCap));
       limits.audienceCap = Math.max(limits.audienceCap, size);

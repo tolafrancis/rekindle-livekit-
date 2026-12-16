@@ -7,7 +7,7 @@ update public.ministry_partner_plans
 
 -- Webinars of 1,000: a second large_audience row sized by unit_participants
 -- (livekit-token uses the add-on's unit_participants as the webinar total).
--- Live seats stay 300, the rest watch the stream. Also 300-person meetings.
+-- Live seats: the plan's own, or 100 (livekit-token), the rest watch the stream. Also 300-person meetings.
 update public.ministry_addon_catalog
    set label = 'Webinars up to 500, meetings up to 300'
  where addon_type = 'large_audience' and unit_participants = 500;

@@ -301,7 +301,7 @@ export function totalTranslationHoursPurchased(addons: MinistryAddon[]): number 
 
 /** Large Audience add-on (0440, 2026-12-11) — same numbers livekit-token
  *  enforces: meetings up to 300, webinars 300 live / 500 total. */
-export const LARGE_AUDIENCE_LIMITS = { meetingCap: 300, liveSeats: 300, audienceCap: 500 } as const;
+export const LARGE_AUDIENCE_LIMITS = { meetingCap: 300, liveSeats: 100, audienceCap: 500 } as const;
 /** Meeting cap on every plan without the add-on (livekit-token default). */
 export const BASE_MEETING_CAP = 150;
 
