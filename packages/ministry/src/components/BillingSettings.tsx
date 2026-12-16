@@ -195,6 +195,15 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
     : currentPlan?.participantCap ?? null;
   const effectiveMeetingCap = hasLargeMeetings(myAddons) ? LARGE_AUDIENCE_LIMITS.meetingCap : BASE_MEETING_CAP;
 
+  // Large Meetings / Large Webinars get their own card right under the plan
+  // grid so they're easy to find; the generic Add-ons card lists the rest.
+  const isAudienceAddon = (t: string) => t === 'large_meetings' || t === 'large_audience';
+  const audienceAddons = addonCatalog.filter((i) => isAudienceAddon(i.addonType));
+  const otherAddons = addonCatalog.filter((i) => !isAudienceAddon(i.addonType));
+  const largeMeetingsItem = audienceAddons.find((i) => i.addonType === 'large_meetings') ?? null;
+  const addonPrice = (item: MinistryAddonCatalogItem) =>
+    money(isNigeria && item.priceNgn != null ? item.priceNgn : item.priceUsd, isNigeria && item.priceNgn != null ? 'NGN' : 'USD');
+
   // Launch offer: shown to ministries without a paid plan on monthly
   // billing. ministry-checkout makes the final eligibility check.
   const introFor = (plan: MinistryPartnerPlan, priceCountry: string = cardCountry(plan)) =>
@@ -478,7 +487,10 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
                       {plan.liveSeats != null && plan.liveSeats < plan.participantCap
                         ? `${formatParticipantCap(plan.liveSeats)} watch live, the rest on the stream (a few seconds behind).`
                         : 'Everyone watches live.'}
-                      {` Meetings up to ${BASE_MEETING_CAP}.`}
+                      {` Meetings up to ${BASE_MEETING_CAP}`}
+                      {largeMeetingsItem
+                        ? `, or ${LARGE_AUDIENCE_LIMITS.meetingCap} with the Large Meetings add-on (+${addonPrice(largeMeetingsItem)}/mo).`
+                        : '.'}
                     </p>
                   </div>
                 )}
@@ -493,9 +505,51 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
           );
         })}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Need more? Add Large Meetings for meetings up to {LARGE_AUDIENCE_LIMITS.meetingCap}, or Large Webinars for webinars up to {LARGE_AUDIENCE_LIMITS.audienceCap} ({LARGE_AUDIENCE_LIMITS.liveSeats} live) plus {LARGE_AUDIENCE_LIMITS.meetingCap}-person meetings, on any paid plan.
-      </p>
+      {audienceAddons.length > 0 && (
+        <Card id="bigger-meetings" className="border-purple-200 bg-purple-50/40">
+          <CardHeader>
+            <CardTitle className="text-base">Need bigger meetings or webinars?</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Every plan includes meetings of up to {BASE_MEETING_CAP} people. Add one of these to any paid plan, billed monthly with your subscription.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {audienceAddons.map((item) => {
+                const owned = myAddons.some((a) => a.addonType === item.addonType);
+                return (
+                  <div key={item.id} className="flex items-center justify-between gap-3 rounded-md border bg-background p-3">
+                    <div>
+                      <p className="text-sm font-medium">{item.addonType === 'large_meetings' ? 'Large Meetings' : 'Large Webinars'}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.addonType === 'large_meetings'
+                          ? `Meetings up to ${LARGE_AUDIENCE_LIMITS.meetingCap} people.`
+                          : `Webinars up to ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live), plus meetings up to ${LARGE_AUDIENCE_LIMITS.meetingCap}.`}
+                      </p>
+                      <p className="text-xs font-medium">+{addonPrice(item)}/mo</p>
+                    </div>
+                    {owned ? (
+                      <Badge variant="secondary">Active</Badge>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={!isPaid || buyingAddonId === item.id}
+                        title={!isPaid ? 'Subscribe to a paid plan first' : undefined}
+                        onClick={() => buyAddon(item)}
+                      >
+                        {buyingAddonId === item.id ? 'Adding…' : 'Add'}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {!isPaid && (
+              <p className="text-xs text-muted-foreground">Pick a plan above first, then add this from here.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
       <p className="text-xs text-muted-foreground">
         Nigeria can pay in Naira via Paystack or in USD by card via Stripe; everywhere else pays in USD via Stripe or PayPal. Your plan activates
         automatically after payment (PayPal is confirmed manually — see note at checkout).
@@ -506,7 +560,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
           <CardHeader>
             <CardTitle className="text-base">Add-ons</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Extra storage, members, a larger audience, or Live Translation hours on top of your plan. Billed monthly alongside your subscription.
+              Extra storage, members, or Live Translation hours on top of your plan. Billed monthly alongside your subscription.
             </p>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -549,7 +603,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
               </ul>
             )}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {addonCatalog.map((item) => (
+              {otherAddons.map((item) => (
                 <div key={item.id} className="flex items-center justify-between rounded-md border p-3">
                   <div>
                     <p className="text-sm font-medium">{item.label}</p>
