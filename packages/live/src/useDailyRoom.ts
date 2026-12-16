@@ -759,6 +759,7 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
           const friendly: Record<string, string> = {
             locked: 'This meeting is locked',
             not_entitled: "You don't have access to this meeting.",
+            plan_required: "Meetings are included on paid plans. The ministry's leader can upgrade to Starter to host this meeting.",
             rejected: 'The host declined your request to join.',
             sign_in_required: 'Please sign in to join this meeting.',
             room_mismatch: "This meeting link doesn't match the meeting. Please reopen it from the app.",

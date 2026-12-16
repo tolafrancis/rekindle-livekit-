@@ -335,6 +335,39 @@ async function isEntitled(
   return true;
 }
 
+// Meetings are a paid feature (Tola, 2026-12-16: "I no longer want free
+// meetings"). Mirrors packages/auth/src/ministryEntitlements.ts capsFromSub:
+// the ministry's latest ministry_subscriptions row must be 'active', and
+// features.interactiveMeetings (a boolean override) wins over the default,
+// which is "the plan includes video minutes". A lookup error fails open, so
+// a database blip never takes paying ministries' meetings down.
+async function ministryHasMeetings(
+  admin: ReturnType<typeof createClient>,
+  meetingId: string | undefined,
+): Promise<boolean> {
+  if (!meetingId) return true;
+  try {
+    const { data: m, error: mErr } = await admin
+      .from('ministry_video_meetings').select('ministry_id').eq('id', meetingId).maybeSingle();
+    if (mErr) throw mErr;
+    const ministryId = (m as { ministry_id?: string } | null)?.ministry_id;
+    if (!ministryId) return true; // isEntitled / room binding handle unknown meetings
+    const { data: sub, error } = await admin
+      .from('ministry_subscriptions').select('status, video_minutes_limit, features')
+      .eq('ministry_id', ministryId)
+      .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (error) throw error;
+    const row = sub as { status?: string; video_minutes_limit?: number | null; features?: Record<string, unknown> | null } | null;
+    if (!row || row.status !== 'active') return false;
+    const override = row.features && typeof row.features === 'object' ? row.features.interactiveMeetings : undefined;
+    if (typeof override === 'boolean') return override;
+    return (row.video_minutes_limit ?? 0) !== 0;
+  } catch (e) {
+    console.error('[livekit-token] meeting plan lookup failed, allowing:', e);
+    return true;
+  }
+}
+
 /** The grant matrix (plan §7) as code. */
 function grantFor(role: Role, room: string) {
   const base = { room, roomJoin: true, canSubscribe: true, canPublishData: true };
@@ -492,6 +525,15 @@ serve(async (req) => {
       if (!(await isEntitled(admin, user!.id, body))) {
         return json({ error: 'not_entitled' }, 403);
       }
+    }
+
+    // Gate: paid plan (2026-12-16). A ministry without a paid plan can't hold
+    // meetings at all: the host can't start one and nobody else can get into
+    // its room. Meetings of paid ministries are unaffected, for members and
+    // guests alike. Screen-share shadows ride on a join that already passed.
+    if (kind === 'ministry_meeting' && !body.asScreenShareShadow
+        && !(await ministryHasMeetings(admin, body.context?.meetingId))) {
+      return json({ error: 'plan_required' }, 403);
     }
 
     // Gate: locked room (§1C) — enforced at issuance, replacing the advisory

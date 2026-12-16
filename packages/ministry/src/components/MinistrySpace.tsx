@@ -149,7 +149,6 @@ import { isUkCountryCode } from '../giftAid';
 import { ScripturePicker, type PickedScripture } from '@rekindle/features/components/ScripturePicker';
 import { useModeration } from '@rekindle/features/ModerationContext';
 import { ReminderSetupTip } from '@rekindle/features/components/ReminderSetupTip';
-import { FreeMeetingsPromoCard } from '@rekindle/features/components/FreeMeetingsPromoCard';
 import { recordDailyActivity } from '@rekindle/features/streak';
 import { InstrumentalPlayer } from '@rekindle/features/components/InstrumentalPlayer';
 import { DeclarationCard } from '@rekindle/features/components/DeclarationCard';
@@ -1157,9 +1156,9 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
       children: [
         ...(ministryEntitlements.caps.liveChannels ? [{ id: 'live', label: 'Live Channel', icon: Radio }] : []),
         // Meetings moved here from the Ministry group (2026-11-24, per the
-        // user's request) so the Live tile always has something to open:
-        // every plan, free included, gets Interactive Meetings. On the free
-        // plan it's the first child, so the tile lands on it.
+        // user's request) so the Live tile always has something to open. On
+        // the free plan it's the first child, so the tile lands on it; since
+        // 2026-12-16 meetings are paid, so there it shows the upgrade prompt.
         { id: 'meetings', label: 'Meetings', icon: Video },
         // Free plan, leaders on web: a locked Live Channel entry that opens
         // an upgrade screen instead of hiding live streaming altogether.
@@ -1938,7 +1937,7 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
                 {t('ministrySpace', 'liveLockedTitle', 'Go live with a paid plan')}
               </p>
               <p className="text-sm text-gray-600 max-w-md">
-                {t('ministrySpace', 'liveLockedDesc', 'Stream services to your members on your own Live Channel, with live translation and webinars. Meetings stay free on every plan.')}
+                {t('ministrySpace', 'liveLockedDesc', 'Stream services on your own Live Channel, host video meetings for up to 150 people, and run webinars. Starter is $12/month.')}
               </p>
               <div className="flex flex-wrap justify-center gap-2 mt-2">
                 {showMinistryFeatureUpgradePrompt && (
@@ -1947,10 +1946,6 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
                     {t('ministrySpace', 'upgradeNow', 'Upgrade Now')}
                   </Button>
                 )}
-                <Button variant="outline" onClick={() => setActiveTab('meetings')}>
-                  <Video className="h-4 w-4 mr-2" />
-                  {t('ministrySpace', 'liveLockedMeetings', 'Start a free meeting')}
-                </Button>
               </div>
             </CardContent>
           </Card>
@@ -2084,11 +2079,6 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
                 );
               })}
             </div>
-
-            <FreeMeetingsPromoCard
-              onStartMeeting={() => setActiveTab('meetings')}
-              onSeePlans={() => navigate('/settings/billing')}
-            />
 
             {/* ReKindle Tip — nudge to set up daily reminders (self-hides once set) */}
             <ReminderSetupTip onSetup={() => navigate('/settings/account')} />

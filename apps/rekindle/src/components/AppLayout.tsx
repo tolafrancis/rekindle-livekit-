@@ -32,7 +32,6 @@ import { UpgradePromptModal } from './UpgradePromptModal';
 import { canShowPurchaseUI } from '@rekindle/features/platform';
 import { OfflineIndicator } from './OfflineIndicator';
 import { DailyDevotionalWidget } from './DailyDevotionalWidget';
-import { FreeMeetingsPromoCard } from '@rekindle/features/components/FreeMeetingsPromoCard';
 import { NavFocusDialog, NavFocusHomeCard } from '@rekindle/features/components/NavFocusDialog';
 import { navFocusFromProfile } from '@rekindle/features/navFocus';
 import { DevotionalSourceSettings } from './DevotionalSourceSettings';
@@ -1635,13 +1634,6 @@ const AppLayout: React.FC<AppLayoutProps> = ({ pendingRoomJoin, onRoomJoinHandle
                     new CustomEvent('openProfileSection', { detail: { section: 'reminders' } })), 100);
                 }}
               />
-              {canHost && (
-                <FreeMeetingsPromoCard
-                  onStartMeeting={() => { navigateTab('live-channels'); setLiveChannelsTab('meetings'); }}
-                  onSeePlans={() => navigateTab('subscription')}
-                  showApiLink={false}
-                />
-              )}
             </div>
           )}
 
