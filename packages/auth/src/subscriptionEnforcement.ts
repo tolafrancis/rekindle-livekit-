@@ -353,8 +353,9 @@ export async function canCreateLiveChannel(userId: string): Promise<AccessCheckR
 // ministryEntitlements.ts for the ministry side — keep all three in sync
 // manually if these change.
 export const FREE_TIER_MEETING_LIMITS = {
-  monthlyHours: 10,
-  maxParticipants: 15,
+  monthlyHours: 5, // 5 since 2026-12-16 (Tola)
+  // 10 since 2026-12-16 (Tola). livekit-token enforces it for ministry meetings.
+  maxParticipants: 10,
   maxDurationMinutes: 60,
   maxConcurrentActive: 3,
 };

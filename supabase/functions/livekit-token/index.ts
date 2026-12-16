@@ -57,6 +57,10 @@ type Role = 'host' | 'co-host' | 'speaker' | 'attendee' | 'viewer';
 // event, and the product decision is now "Webinar is the only path for 150+
 // attendance," not a fallback a plain meeting degrades into.)
 const MEETING_PARTICIPANT_CAP = 150;
+// Ministries without an active paid plan get free meetings of up to 10
+// people (Tola, 2026-12-16). Mirrors FREE_TIER_MEETING_LIMITS.maxParticipants
+// in packages/auth/src/subscriptionEnforcement.ts.
+const FREE_MEETING_PARTICIPANT_CAP = 10;
 
 // Per-plan audience limits (2026-12-11, migration 0440). Read from the
 // ministry's active plan (ministry_partner_plans.webinar_live_seats /
@@ -68,21 +72,21 @@ const MEETING_PARTICIPANT_CAP = 150;
 // own live seats watch the stream, which keeps a full hour around $12. Not
 // shown to users; the billing page only shows the total.
 const LARGE_AUDIENCE = { meetingCap: 300, liveSeats: 100, audienceCap: 500 };
-interface AudienceLimits { meetingCap: number; liveSeats: number; audienceCap: number; largeAudience: boolean }
+interface AudienceLimits { meetingCap: number; liveSeats: number; audienceCap: number; largeAudience: boolean; freePlan: boolean; largeMeetings: boolean }
 
 async function audienceLimitsFor(
   admin: ReturnType<typeof createClient>,
   kind: string | undefined,
   meetingId: string | undefined,
 ): Promise<AudienceLimits> {
-  const limits: AudienceLimits = { meetingCap: MEETING_PARTICIPANT_CAP, liveSeats: WEBINAR_LIVE_WATCH_CAP, audienceCap: 0, largeAudience: false };
+  const limits: AudienceLimits = { meetingCap: MEETING_PARTICIPANT_CAP, liveSeats: WEBINAR_LIVE_WATCH_CAP, audienceCap: 0, largeAudience: false, freePlan: false, largeMeetings: false };
   try {
     const table = kind === 'ministry_webinar' ? 'ministry_webinars' : kind === 'ministry_meeting' ? 'ministry_video_meetings' : null;
     if (!table || !meetingId) return limits;
     const { data: row } = await admin.from(table).select('ministry_id').eq('id', meetingId).maybeSingle();
     const ministryId = (row as { ministry_id?: string } | null)?.ministry_id;
     if (!ministryId) return limits;
-    const [{ data: sub }, { data: addon }] = await Promise.all([
+    const [{ data: sub, error: subError }, { data: addon }] = await Promise.all([
       admin.from('ministry_subscriptions').select('plan_type')
         .eq('ministry_id', ministryId).eq('status', 'active')
         .order('created_at', { ascending: false }).limit(1).maybeSingle(),
@@ -90,6 +94,13 @@ async function audienceLimitsFor(
         .eq('ministry_id', ministryId).in('addon_type', ['large_audience', 'large_meetings']).eq('status', 'active'),
     ]);
     const planSlug = (sub as { plan_type?: string } | null)?.plan_type;
+    // No active plan = the free tier: meetings are capped at 10. A failed
+    // lookup (subError) keeps the paid default, so a blip never shrinks a
+    // paying ministry's meeting.
+    if (kind === 'ministry_meeting' && !sub && !subError) {
+      limits.meetingCap = FREE_MEETING_PARTICIPANT_CAP;
+      limits.freePlan = true;
+    }
     if (planSlug) {
       const { data: plan } = await admin.from('ministry_partner_plans')
         .select('meeting_participant_cap, webinar_live_seats, webinar_audience_cap')
@@ -102,7 +113,10 @@ async function audienceLimitsFor(
     const addonRows = (addon as { addon_type: string; unit_participants: number | null }[] | null) ?? [];
     const types = addonRows.map((a) => a.addon_type);
     // Large Meetings ($7) or Large Webinars ($14) both raise meetings to 300.
-    if (types.length > 0) limits.meetingCap = Math.max(limits.meetingCap, LARGE_AUDIENCE.meetingCap);
+    if (types.length > 0) {
+      limits.meetingCap = Math.max(limits.meetingCap, LARGE_AUDIENCE.meetingCap);
+      limits.largeMeetings = true;
+    }
     if (types.includes('large_audience')) {
       limits.largeAudience = true;
       limits.liveSeats = Math.max(limits.liveSeats, LARGE_AUDIENCE.liveSeats);
@@ -117,6 +131,15 @@ async function audienceLimitsFor(
   }
   if (limits.audienceCap && limits.audienceCap < limits.liveSeats) limits.audienceCap = limits.liveSeats;
   return limits;
+}
+
+// What a host can do to make a meeting bigger, shown in the in-meeting
+// "almost full" warning (2026-12-16): free plan -> Starter (150), a plan
+// without a meeting add-on -> Large Meetings (300), otherwise a webinar.
+function meetingUpgradeFor(l: AudienceLimits): 'starter' | 'large_meetings' | 'webinar' {
+  if (l.freePlan) return 'starter';
+  if (!l.largeMeetings && l.meetingCap < LARGE_AUDIENCE.meetingCap) return 'large_meetings';
+  return 'webinar';
 }
 
 interface RequestBody {
@@ -614,6 +637,17 @@ serve(async (req) => {
 
       const { meetingCap } = await audienceLimitsFor(admin, body.context?.kind, body.context?.meetingId);
       if (realCount >= meetingCap) {
+        // Tell the hosts in the room someone was turned away (2026-12-16), so
+        // they can upgrade mid-meeting. Sent by the server, so it has no
+        // sender identity and no participant can fake it. 0 = RELIABLE.
+        try {
+          await withTimeout(svc.sendData(
+            body.roomName,
+            new TextEncoder().encode(JSON.stringify({ type: 'meeting-capacity-full', cap: meetingCap })),
+            0 as never,
+            {},
+          ), 3000, 'sendData');
+        } catch (e) { console.warn('[livekit-token] capacity notice not sent:', e); }
         return json({ error: 'meeting_full', cap: meetingCap }, 403);
       }
     }
@@ -679,7 +713,15 @@ serve(async (req) => {
     });
     at.addGrant(grantFor(role, body.roomName));
 
-    return json({ url: LIVEKIT_URL, token: await at.toJwt(), role });
+    // Hosts and co-hosts of a ministry meeting get the meeting's participant
+    // limit, so the meeting can warn them before it fills up (2026-12-16).
+    let capacity: { cap: number; upgrade: string } | undefined;
+    if (kind === 'ministry_meeting' && (role === 'host' || role === 'co-host')) {
+      const lim = await audienceLimitsFor(admin, kind, body.context?.meetingId);
+      capacity = { cap: lim.meetingCap, upgrade: meetingUpgradeFor(lim) };
+    }
+
+    return json({ url: LIVEKIT_URL, token: await at.toJwt(), role, capacity });
   } catch (error) {
     console.error('livekit-token error:', error);
     return json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500);

@@ -10,8 +10,8 @@ import { canShowPurchaseUI } from '../platform';
 const API_PORTAL_URL = 'https://developers.rekindlebc.com';
 
 /**
- * Home-screen banner for the "Free Ministry Meetings" allowance (10 hrs/month,
- * up to 15 participants, 60 min each, no card required) — shown on both the
+ * Home-screen banner for the "Free Ministry Meetings" allowance (5 hrs/month,
+ * up to 10 participants, 60 min each, no card required) — shown on both the
  * consumer app's and ministry app's Home tabs so the free tier is actually
  * discoverable, not just a gate that only appears once someone opens the
  * Create Meeting modal. Also the primary on-ramp to the standalone
@@ -37,10 +37,10 @@ export const FreeMeetingsPromoCard: React.FC<{
             <Sparkles className="h-4 w-4 text-purple-500 shrink-0" />
           </p>
           <p className="text-sm text-gray-600">
-            {t('freeMeetingsPromo', 'desc', '10 free hours every month. Unlimited meetings, up to 60 minutes each. No credit card required.')}
+            {t('freeMeetingsPromo', 'desc', '5 free hours every month. Unlimited meetings, up to 60 minutes each. No credit card required.')}
           </p>
           <p className="text-sm text-gray-600 mt-1">
-            {t('freeMeetingsPromo', 'participants', 'Free plan includes up to 15 participants per meeting.')}{' '}
+            {t('freeMeetingsPromo', 'participants', 'Free plan includes up to 10 participants per meeting.')}{' '}
             {onSeePlans && canShowPurchaseUI() && (
               <button
                 type="button"

@@ -126,6 +126,11 @@ export interface UseDailyRoomReturn {
   localParticipant: DailyParticipantInfo | null;
   remoteParticipants: DailyParticipantInfo[];
   participantCount: number;
+  /** Ministry meetings, hosts only: the meeting's participant limit and how
+   *  the host can raise it (from livekit-token). Null elsewhere. */
+  meetingCapacity: { cap: number; upgrade: 'starter' | 'large_meetings' | 'webinar' } | null;
+  /** How many people the server turned away because the meeting was full. */
+  capacityTurnedAway: number;
   /** True while a real-time translation bot is present in the room (any
    *  session — captions-only or a real translation) — LiveKit-backed rooms
    *  only, always false on Daily. Drives a small "Live Translation" status
@@ -283,6 +288,8 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
   const [isConnecting, setIsConnecting] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [meetingCapacity, setMeetingCapacity] = useState<UseDailyRoomReturn['meetingCapacity']>(null);
+  const [capacityTurnedAway, setCapacityTurnedAway] = useState(0);
   // Reconnection UX (2026-09-23, meeting architecture review) — previously
   // unwired entirely, so a network blip gave zero feedback (tiles just
   // froze) and a blocked audio autoplay left a joined user hearing nothing
@@ -755,7 +762,11 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
           // attendees should have been created as a Webinar instead (see the
           // creation-time block + the in-meeting tip that both point hosts
           // there ahead of time).
-          if (data.error === 'meeting_full') throw new Error(`This meeting is full (${data.cap ?? 150} participants). For a larger audience, create a Webinar or add Large Meetings.`);
+          if (data.error === 'meeting_full') {
+            // Free-plan meetings are capped at 10 (2026-12-16).
+            if ((data.cap ?? 150) <= 10) throw new Error(`This meeting is full. Free meetings allow up to ${data.cap} participants; the ministry can upgrade to Starter for meetings of up to 150.`);
+            throw new Error(`This meeting is full (${data.cap ?? 150} participants). For a larger audience, create a Webinar or add Large Meetings.`);
+          }
           const friendly: Record<string, string> = {
             locked: 'This meeting is locked',
             not_entitled: "You don't have access to this meeting.",
@@ -767,6 +778,7 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
           throw new Error(friendly[data.error] ?? data.error);
         }
         if (!data?.url || !data?.token) throw new Error('Invalid response from livekit-token');
+        if (data.capacity?.cap) setMeetingCapacity(data.capacity);
         // Debug: log token info for guest name validation
         if (!options.isHost) {
           console.log('[Daily] Guest token generated for:', options.userName);
@@ -992,6 +1004,13 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
         }),
         onScreenShareStopped: live(() => setIsScreenSharing(false)),
         onData: (data: any, fromIdentity?: string) => {
+          // Sent by livekit-token itself (no sender) when someone is turned
+          // away from a full meeting. A participant's message always has an
+          // identity, so it can't be faked from inside the room.
+          if (!fromIdentity && data?.type === 'meeting-capacity-full') {
+            setCapacityTurnedAway((n) => n + 1);
+            return;
+          }
           // LiveKit advisory data channel (§3C) → the same control-message handler
           // Daily uses. fromIdentity == sessionId (we align identity/sessionId).
           controlMessageHandlerRef.current?.({ data, fromId: fromIdentity });
@@ -3007,6 +3026,8 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
     localParticipant,
     remoteParticipants,
     participantCount,
+    meetingCapacity,
+    capacityTurnedAway,
     hasTranslationBot,
     waitingRoomParticipants,
     meetingSettings,
