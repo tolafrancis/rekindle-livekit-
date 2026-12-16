@@ -202,8 +202,10 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
   // webinar add-ons get their own card right under the plan grid. The
   // generic Add-ons card lists the rest.
   const isAudienceAddon = (t: string) => t === 'large_meetings' || t === 'large_audience';
+  // Hide webinar add-ons no bigger than the current plan already includes.
   const webinarAddons = addonCatalog
     .filter((i) => i.addonType === 'large_audience')
+    .filter((i) => !isPaid || (i.unitParticipants ?? 0) > (currentPlan?.participantCap ?? 0))
     .sort((a, b) => (a.unitParticipants ?? 0) - (b.unitParticipants ?? 0));
   const otherAddons = addonCatalog.filter((i) => !isAudienceAddon(i.addonType));
   const largeMeetingsItem = addonCatalog.find((i) => i.addonType === 'large_meetings') ?? null;
