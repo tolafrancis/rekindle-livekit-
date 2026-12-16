@@ -206,17 +206,30 @@ export const MeetingBackstage: React.FC<MeetingBackstageProps> = ({ userName, on
   }, [attempt]);
 
   const switchCamera = async (deviceId: string) => {
-    setCameraDeviceId(deviceId);
+    // Release the current camera first: most phones can't open a second
+    // camera while one is in use, so the switch failed (NotReadableError)
+    // and the broken pick was carried into the meeting (2026-12-16).
     const old = videoTrackRef.current;
+    old?.stop();
+    videoTrackRef.current = null;
+    let next: Awaited<ReturnType<typeof createLocalVideoTrack>> | null = null;
     try {
-      const next = await createLocalVideoTrack({ deviceId });
-      videoTrackRef.current = next;
-      if (videoRef.current) next.attach(videoRef.current);
-      if (!cameraOn) await next.mute();
-      if (background !== 'none') { setApplyingBackground(true); await applyBackground(next, background).finally(() => setApplyingBackground(false)); }
-    } finally {
-      old?.stop();
+      next = await createLocalVideoTrack({ deviceId });
+      setCameraDeviceId(deviceId);
+    } catch (e) {
+      console.warn('[MeetingBackstage] camera switch failed, back to the default camera:', e);
+      try {
+        next = await createLocalVideoTrack({});
+        setCameraDeviceId(next.mediaStreamTrack.getSettings().deviceId);
+      } catch (e2) {
+        setCamStatus(deviceStatusFromError(e2));
+        return;
+      }
     }
+    videoTrackRef.current = next;
+    if (videoRef.current) next.attach(videoRef.current);
+    if (!cameraOn) await next.mute();
+    if (background !== 'none') { setApplyingBackground(true); await applyBackground(next, background).catch(() => {}).finally(() => setApplyingBackground(false)); }
   };
 
   const switchMic = async (deviceId: string) => {

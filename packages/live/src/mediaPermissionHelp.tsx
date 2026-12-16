@@ -37,7 +37,13 @@ function detectPlatform(): Platform {
   return 'other';
 }
 
+/** Brave reports itself as Chrome in its user agent; navigator.brave gives it away. */
+function isBrave(): boolean {
+  return typeof navigator !== 'undefined' && !!(navigator as Navigator & { brave?: unknown }).brave;
+}
+
 function browserName(): string {
+  if (isBrave()) return 'Brave';
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent || '';
   if (/Edg\//.test(ua)) return 'Microsoft Edge';
   if (/Firefox\//.test(ua)) return 'Firefox';
@@ -62,13 +68,52 @@ export function isInAppBrowser(): boolean {
 }
 
 export function getMediaPermissionSteps(kind: MediaPermissionKind): string[] {
-  const steps = platformSteps(kind);
+  const steps = isBrave() ? braveSteps(kind) : platformSteps(kind);
   if (isInAppBrowser()) {
     steps.unshift(
       'You opened this link inside another app (like WhatsApp, Facebook or Instagram), which often blocks the camera and mic. Tap the menu (⋮ or ...) and choose "Open in Chrome" or "Open in Safari", then join again.',
     );
   }
   return steps;
+}
+
+/** Brave (2026-12-16, a user clicked Allow and still had no camera): its
+ *  Shields and its own site settings can block the camera/mic on top of the
+ *  usual browser and OS permissions. */
+function braveSteps(kind: MediaPermissionKind): string[] {
+  const Device = kind === 'microphone' ? 'Microphone' : 'Camera';
+  const shields = 'Tap or click the Brave lion icon at the right of the address bar and turn Shields off (Down) for this site.';
+  switch (detectPlatform()) {
+    case 'android-web':
+      return [
+        `Tap the icon to the left of the web address > Site settings (or Permissions) > ${Device} > Allow.`,
+        shields,
+        `Still blocked? Open your phone's Settings > Apps > Brave > Permissions > ${Device} > Allow. Then reload the page.`,
+      ];
+    case 'ios-web':
+      return [
+        shields,
+        `Open the iPhone Settings app > Brave > ${Device}, turn it on, then reload the page.`,
+      ];
+    case 'mac':
+      return [
+        `Click the icon to the left of the web address > Site settings, set ${Device} to Allow.`,
+        shields,
+        `Still blocked? Open System Settings > Privacy & Security > ${Device}, turn on Brave, then fully quit and reopen Brave.`,
+      ];
+    case 'windows':
+      return [
+        `Click the icon to the left of the web address > Site settings, set ${Device} to Allow.`,
+        shields,
+        `Still blocked? Open Windows Settings > Privacy & security > ${Device}, turn on "${Device} access" and "Let desktop apps access your ${kind}", then restart Brave.`,
+      ];
+    default:
+      return [
+        `Click the icon to the left of the web address > Site settings, set ${Device} to Allow.`,
+        shields,
+        'Reload the page.',
+      ];
+  }
 }
 
 function platformSteps(kind: MediaPermissionKind): string[] {
