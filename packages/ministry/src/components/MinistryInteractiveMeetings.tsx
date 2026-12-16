@@ -82,7 +82,7 @@ import { MeetingChatPanel } from '@rekindle/live/components/MeetingChatPanel';
 import { MeetingRecordings } from '@rekindle/live/components/MeetingRecordings';
 import { MeetingParticipantsPanel } from '@rekindle/live/components/MeetingParticipantsPanel';
 import { MinistryRecordingsTab } from './MinistryRecordingsTab';
-import { getEffectiveRecordingRetentionDays, fetchMinistryAddons, hasLargeMeetings, BASE_MEETING_CAP, LARGE_AUDIENCE_LIMITS } from '@rekindle/features/ministryBilling';
+import { getEffectiveRecordingRetentionDays, fetchMinistryMeetingCap, BASE_MEETING_CAP } from '@rekindle/features/ministryBilling';
 
 // Import subscription enforcement functions
 import {
@@ -1006,8 +1006,8 @@ export const CreateMeetingModal = ({ isOpen, onClose, onSuccess, ministryId, mee
   useEffect(() => {
     if (!isOpen || !ministryId) return;
     let alive = true;
-    fetchMinistryAddons(ministryId).then(({ addons }) => {
-      if (alive) setMeetingCap(hasLargeMeetings(addons) ? LARGE_AUDIENCE_LIMITS.meetingCap : BASE_MEETING_CAP);
+    fetchMinistryMeetingCap(ministryId).then((cap) => {
+      if (alive) setMeetingCap(cap);
     });
     return () => { alive = false; };
   }, [isOpen, ministryId]);
