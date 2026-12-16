@@ -67,6 +67,9 @@ export interface VideoWrapperCallbacks {
    *  open, a device switch, a cancelled screen share...). Shown as a toast,
    *  never as the full-screen connection error that onError means. */
   onWarning?: (message: string) => void;
+  /** The browser/OS refused the mic or camera (NotAllowedError). Shown as one
+   *  toast with fix steps for the platform, not the raw error (2026-12-16). */
+  onMediaPermissionDenied?: (kind: 'microphone' | 'camera') => void;
   /** Our own screen share ended outside our control (the browser's "Stop
    *  sharing" bar, the shared tab closing). */
   onScreenShareStopped?: () => void;

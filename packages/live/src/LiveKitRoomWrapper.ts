@@ -49,6 +49,7 @@ const isDeviceError = (e: unknown) =>
   ['NotFoundError', 'OverconstrainedError', 'NotReadableError', 'AbortError'].includes((e as { name?: string })?.name ?? '');
 
 const errorMessage = (e: unknown, fallback: string) => (e as Error)?.message || fallback;
+import { isPermissionDeniedError } from './mediaPermissionHelp';
 import type { ParticipantRole } from '@rekindle/types/liveChannelTypes';
 import { DUCKED_LEVEL, setTranslationDuck } from './translationDuck';
 
@@ -337,16 +338,25 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
           await this.room.switchActiveDevice('audioinput', 'default', false);
           await lp.setMicrophoneEnabled(true);
         } catch (retryErr) {
-          this.callbacks.onWarning?.(`Couldn't turn on your microphone: ${errorMessage(retryErr, 'unknown error')}`);
+          this.reportMicError(retryErr, 'turn on');
         }
       } else {
-        this.callbacks.onWarning?.(`Couldn't ${on ? 'turn on' : 'turn off'} your microphone: ${errorMessage(e, 'unknown error')}`);
+        this.reportMicError(e, on ? 'turn on' : 'turn off');
       }
     } finally {
       this.micOpInFlight = false;
     }
     this.syncLocalMediaState();
     return this.localAudioEnabled;
+  }
+
+  /** A blocked mic gets the "how to allow it" message; anything else the raw error. */
+  private reportMicError(e: unknown, action: string): void {
+    if (isPermissionDeniedError(e) && this.callbacks.onMediaPermissionDenied) {
+      this.callbacks.onMediaPermissionDenied('microphone');
+    } else {
+      this.callbacks.onWarning?.(`Couldn't ${action} your microphone: ${errorMessage(e, 'unknown error')}`);
+    }
   }
 
   async toggleVideo(): Promise<boolean> {
@@ -1000,7 +1010,10 @@ export class LiveKitRoomWrapper implements IVideoRoomWrapper {
         // reporting them here too toasted twice. A microphone problem used
         // to be shown as "Camera Error" and turned the camera button off.
         if (kind === 'audioinput') {
-          if (!this.micOpInFlight) this.callbacks.onWarning?.(`Microphone problem: ${errorMessage(e, 'unknown error')}`);
+          if (!this.micOpInFlight) {
+            if (isPermissionDeniedError(e) && this.callbacks.onMediaPermissionDenied) this.callbacks.onMediaPermissionDenied('microphone');
+            else this.callbacks.onWarning?.(`Microphone problem: ${errorMessage(e, 'unknown error')}`);
+          }
           return;
         }
         if (!this.cameraOpInFlight) this.callbacks.onCameraError?.(e);

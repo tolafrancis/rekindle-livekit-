@@ -11,6 +11,19 @@ import { supabase } from '@rekindle/supabase';
 import { useAuth } from '@rekindle/features/AuthContext';
 import { toast } from '@rekindle/ui/use-toast';
 import { createVideoWrapper, isLiveKitBackend } from './videoBackend';
+import { isPermissionDeniedError, mediaPermissionToast, type MediaPermissionKind } from './mediaPermissionHelp';
+
+// One toast per media problem at a time. A user clicking the mic button while
+// the browser blocks it got the same "Permission denied" toast stacked three
+// times (2026-12-16); a repeat now replaces the one on screen.
+const openMediaToasts = new Map<string, { dismiss: () => void }>();
+function showMediaToast(key: string, props: Parameters<typeof toast>[0]) {
+  openMediaToasts.get(key)?.dismiss();
+  openMediaToasts.set(key, toast(props));
+}
+function showMediaPermissionToast(kind: MediaPermissionKind) {
+  showMediaToast(`permission-${kind}`, { ...mediaPermissionToast(kind), variant: 'destructive', duration: 20000 });
+}
 import { NativeScreenShare } from './NativeScreenShare';
 import type { IVideoRoomWrapper, LiveCaptionSegment, NormalizedParticipant, TrackAttachSource, DisconnectKind } from '@rekindle/types/videoRoom';
 import type { LiveCaptionsBridge } from './useLiveCaptions';
@@ -974,7 +987,11 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
         onCameraError: (event) => {
           console.error('[Daily] Wrapper: Camera error', event);
           setIsCameraOn(false);
-          toast({
+          if (isPermissionDeniedError(event)) {
+            showMediaPermissionToast('camera');
+            return;
+          }
+          showMediaToast('camera-error', {
             title: 'Camera Error',
             description: event?.errorMsg?.errorMsg || 'Failed to access camera',
             variant: 'destructive'
@@ -988,7 +1005,11 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
         // toast, never the full-screen connection error (2026-10-10).
         onWarning: live((message: string) => {
           console.warn('[Daily] Wrapper: Warning', message);
-          toast({ title: 'Something went wrong', description: message, variant: 'destructive' });
+          showMediaToast(`warning-${message}`, { title: 'Something went wrong', description: message, variant: 'destructive' });
+        }),
+        onMediaPermissionDenied: live((kind: MediaPermissionKind) => {
+          console.warn('[Daily] Wrapper: permission denied for', kind);
+          showMediaPermissionToast(kind);
         }),
         onScreenShareStopped: live(() => setIsScreenSharing(false)),
         onData: (data: any, fromIdentity?: string) => {
