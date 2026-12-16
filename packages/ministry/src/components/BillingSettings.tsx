@@ -436,8 +436,8 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
           </CardHeader>
           <CardContent>
             <ul className="space-y-1 text-sm text-muted-foreground">
+              <li>• Free Ministry Meetings — 10 hours/month, as many meetings as you like, up to 10 participants, 60 minutes each</li>
               <li>• No credit card required</li>
-              <li>• Video meetings, your Live Channel and webinars start on Starter ($12/month, meetings up to 150 people)</li>
               <li>• Join live channels, devotionals, prayer library, and more</li>
             </ul>
           </CardContent>

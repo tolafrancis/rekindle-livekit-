@@ -29,8 +29,8 @@ export interface MinistryCaps {
   customDomain: boolean;
   liveChannels: boolean;
   interactiveMeetings: boolean;
-  /** Webinars (HLS broadcast to an audience, Q&A, polls). Paid plans only,
-   * like interactiveMeetings (no free allowance since 2026-12-16). */
+  /** Webinars (HLS broadcast to an audience, Q&A, polls). Paid plans only —
+   * unlike interactiveMeetings there is no free allowance. */
   webinars: boolean;
   recordMeetings: boolean;
   broadcastMessaging: boolean;
@@ -69,12 +69,10 @@ const NO_CAPS: MinistryCaps = {
   whiteLabel: false,
   customDomain: false,
   liveChannels: false,
-  // Meetings are a paid feature (Tola, 2026-12-16: "I no longer want free
-  // meetings"). A ministry with no active paid plan can't create or host
-  // Interactive Meetings; livekit-token enforces the same rule server-side
-  // (ministryHasMeetings). The free allowance helpers below are kept only
-  // for the developer meetings-api, which has its own plans.
-  interactiveMeetings: false,
+  // "Free Ministry Meetings": every ministry gets Interactive Meetings even
+  // with no paid plan — bounded by FREE_TIER_MEETING_LIMITS (checked at
+  // creation time via checkMinistryMeetingQuota below), not unlimited.
+  interactiveMeetings: true,
   webinars: false,
   recordMeetings: false,
   broadcastMessaging: false,

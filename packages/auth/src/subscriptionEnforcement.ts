@@ -354,16 +354,46 @@ export async function canCreateLiveChannel(userId: string): Promise<AccessCheckR
 // manually if these change.
 export const FREE_TIER_MEETING_LIMITS = {
   monthlyHours: 10,
-  maxParticipants: 15,
+  // 10 since 2026-12-16 (Tola). livekit-token enforces it for ministry meetings.
+  maxParticipants: 10,
   maxDurationMinutes: 60,
   maxConcurrentActive: 3,
 };
 
+function startOfMonthIso(): string {
+  const d = new Date();
+  d.setDate(1);
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+/** This user's own meeting-minutes budget consumed this calendar month,
+ *  across every live_channel_video_meetings row they host (personal or
+ *  ministry-owned channels alike) — summed from duration_minutes at
+ *  creation time (the allotted slot), not measured call time; there's no
+ *  actual-usage tracking wired for this table. */
+async function sumIndividualMeetingMinutesThisMonth(userId: string): Promise<number> {
+  const { data } = await supabase
+    .from('live_channel_video_meetings')
+    .select('duration_minutes')
+    .eq('host_id', userId)
+    .gte('created_at', startOfMonthIso());
+  return (data ?? []).reduce((sum, r: { duration_minutes?: number }) => sum + (r.duration_minutes ?? 0), 0);
+}
+
+async function countIndividualActiveMeetings(userId: string): Promise<number> {
+  const { count } = await supabase
+    .from('live_channel_video_meetings')
+    .select('id', { count: 'exact', head: true })
+    .eq('host_id', userId)
+    .eq('is_active', true);
+  return count ?? 0;
+}
+
 /**
- * Check if user can host interactive meetings on a personal channel. Paid
- * plans only since 2026-12-16 (Tola: "I no longer want free meetings"); the
- * old free monthly allowance (FREE_TIER_MEETING_LIMITS) no longer applies
- * here. current_usage/limit are in MINUTES.
+ * Check if user can host interactive meetings — a paid plan with the flag
+ * always wins; otherwise falls back to the free monthly time budget rather
+ * than blocking outright. current_usage/limit are in MINUTES.
  */
 export async function canHostInteractiveMeeting(userId: string): Promise<UsageCheckResult> {
   const subscription = await getUserActiveSubscription(userId);
@@ -372,14 +402,32 @@ export async function canHostInteractiveMeeting(userId: string): Promise<UsageCh
     return { allowed: true, current_usage: 0, limit: null };
   }
 
-  return {
-    allowed: false,
-    reason: 'Meetings are included on paid plans. Upgrade to host video meetings.',
-    tier_required: 'premium_plus',
-    current_tier: subscription?.tier.slug,
-    current_usage: 0,
-    limit: 0,
-  };
+  const limitMinutes = FREE_TIER_MEETING_LIMITS.monthlyHours * 60;
+  const usedMinutes = await sumIndividualMeetingMinutesThisMonth(userId);
+  if (usedMinutes >= limitMinutes) {
+    return {
+      allowed: false,
+      reason: `You've used all ${FREE_TIER_MEETING_LIMITS.monthlyHours} free hours of meetings this month. Upgrade for more, or wait until next month.`,
+      tier_required: 'premium_plus',
+      current_tier: subscription?.tier.slug,
+      current_usage: usedMinutes,
+      limit: limitMinutes,
+    };
+  }
+
+  const activeCount = await countIndividualActiveMeetings(userId);
+  if (activeCount >= FREE_TIER_MEETING_LIMITS.maxConcurrentActive) {
+    return {
+      allowed: false,
+      reason: `Free plan limit reached: ${FREE_TIER_MEETING_LIMITS.maxConcurrentActive} active meetings at once. End one before starting another.`,
+      tier_required: 'premium_plus',
+      current_tier: subscription?.tier.slug,
+      current_usage: usedMinutes,
+      limit: limitMinutes,
+    };
+  }
+
+  return { allowed: true, current_usage: usedMinutes, limit: limitMinutes };
 }
 
 /**

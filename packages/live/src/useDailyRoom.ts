@@ -755,11 +755,14 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
           // attendees should have been created as a Webinar instead (see the
           // creation-time block + the in-meeting tip that both point hosts
           // there ahead of time).
-          if (data.error === 'meeting_full') throw new Error(`This meeting is full (${data.cap ?? 150} participants). For a larger audience, create a Webinar or add Large Meetings.`);
+          if (data.error === 'meeting_full') {
+            // Free-plan meetings are capped at 10 (2026-12-16).
+            if ((data.cap ?? 150) <= 10) throw new Error(`This meeting is full. Free meetings allow up to ${data.cap} participants; the ministry can upgrade to Starter for meetings of up to 150.`);
+            throw new Error(`This meeting is full (${data.cap ?? 150} participants). For a larger audience, create a Webinar or add Large Meetings.`);
+          }
           const friendly: Record<string, string> = {
             locked: 'This meeting is locked',
             not_entitled: "You don't have access to this meeting.",
-            plan_required: "Meetings are included on paid plans. The ministry's leader can upgrade to Starter to host this meeting.",
             rejected: 'The host declined your request to join.',
             sign_in_required: 'Please sign in to join this meeting.',
             room_mismatch: "This meeting link doesn't match the meeting. Please reopen it from the app.",

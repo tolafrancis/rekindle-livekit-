@@ -37,7 +37,6 @@ import {
   Hand, X, GripVertical, Repeat
 } from 'lucide-react';
 import { supabase } from '@rekindle/supabase';
-import { useNavigate } from 'react-router-dom';
 import { useUserEntitlements } from '@rekindle/auth/useUserEntitlements';
 import { useAuth } from '@rekindle/features/AuthContext';
 import { useLanguage } from '@rekindle/features/LanguageContext';
@@ -1106,7 +1105,7 @@ export const CreateMeetingModal = ({ isOpen, onClose, onSuccess, ministryId, mee
         setAccessCheck({
           allowed: entitlements.caps.interactiveMeetings && (quota?.allowed ?? true),
           reason: !entitlements.caps.interactiveMeetings
-            ? 'Meetings are included on paid plans. Upgrade to Starter ($12/mo) to host meetings for up to 150 people.'
+            ? "This ministry's plan doesn't include interactive meetings — upgrade to enable this."
             : quota && !quota.allowed
             ? `This ministry has used all ${quota.limit} free meetings this month. Upgrade for more, or wait until next month.`
             : undefined,
@@ -1729,7 +1728,6 @@ const GuestNameDialog = ({ isOpen, onConfirm, onCancel }: {
 ====================================================== */
 export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string }) => {
   const { user, profile } = useAuth();
-  const navigate = useNavigate();
   const { t } = useLanguage();
   const [meetings, setMeetings] = useState<MinistryVideoMeeting[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -1829,7 +1827,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
         setCanCreateMeeting(entitlements.caps.interactiveMeetings);
         setCanRecord(entitlements.caps.recordMeetings);
         if (!entitlements.caps.interactiveMeetings) {
-          setSubscriptionError('Meetings are included on paid plans.');
+          setSubscriptionError("This ministry's plan doesn't include interactive meetings");
         }
       } catch (error) {
         console.error('Error loading ministry meeting access:', error);
@@ -2172,36 +2170,12 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
         )}
       </div>
 
-      {/* No free meetings since 2026-12-16: a ministry without a paid plan
-          can't host. Leaders get an upgrade prompt; members a short note. */}
-      {subscriptionError && !canCreateMeeting && (isLeader ? (
-        <Card className="border-purple-200 bg-purple-50">
-          <CardContent className="py-6 flex flex-col sm:flex-row sm:items-center gap-4">
-            <div className="h-11 w-11 shrink-0 rounded-full bg-purple-100 flex items-center justify-center">
-              <Crown className="h-5 w-5 text-purple-700" />
-            </div>
-            <div className="flex-1">
-              <p className="font-semibold text-gray-900">
-                {t('ministryInteractiveMeetings', 'meetingsPaidTitle', 'Meetings are on paid plans')}
-              </p>
-              <p className="text-sm text-gray-600">
-                {t('ministryInteractiveMeetings', 'meetingsPaidDesc', 'Upgrade to Starter for $12/month to host video meetings for up to 150 people, plus your Live Channel and webinars.')}
-              </p>
-            </div>
-            <Button className="bg-purple-600 hover:bg-purple-700 text-white" onClick={() => navigate('/settings/billing')}>
-              <Zap className="h-4 w-4 mr-2" />
-              {t('ministryInteractiveMeetings', 'upgradeToStarter', 'Upgrade to Starter')}
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
+      {subscriptionError && !canCreateMeeting && (
         <Alert>
           <Zap className="h-4 w-4" />
-          <AlertDescription>
-            {t('ministryInteractiveMeetings', 'meetingsPaidMember', "This ministry's plan doesn't include meetings yet.")}
-          </AlertDescription>
+          <AlertDescription>{subscriptionError}</AlertDescription>
         </Alert>
-      ))}
+      )}
 
       {/* Sub-tabs: live Meetings vs the standalone Recordings library */}
       <div className="flex items-center gap-1 border-b border-gray-200">

@@ -66,6 +66,7 @@ const subscriptionTiers: SubscriptionTier[] = [
       'Bible reading plans (Limited)',
       'Community prayer wall (Limited participation)',
       'Join live channels',
+      'Free Ministry Meetings (10 hrs/month, up to 10 participants, 60 min each)',
       'Journal (Limited entries)',
       'GraceCounsel (AI Spiritual Engineer) (Limited usage)',
       'Scripture memory (5 verses)',
