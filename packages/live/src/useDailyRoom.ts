@@ -11,7 +11,7 @@ import { supabase } from '@rekindle/supabase';
 import { useAuth } from '@rekindle/features/AuthContext';
 import { toast } from '@rekindle/ui/use-toast';
 import { createVideoWrapper, isLiveKitBackend } from './videoBackend';
-import { isPermissionDeniedError, mediaPermissionToast, type MediaPermissionKind } from './mediaPermissionHelp';
+import { isMediaPermissionBlocked, isPermissionDeniedError, mediaPermissionToast, type MediaPermissionKind } from './mediaPermissionHelp';
 
 // One toast per media problem at a time. A user clicking the mic button while
 // the browser blocks it got the same "Permission denied" toast stacked three
@@ -2285,6 +2285,13 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
       return;
     }
 
+    // Blocked in the browser: there will be no prompt and no mic, so show
+    // how to unblock it now instead of failing silently (2026-12-16).
+    if (!isMicOn && await isMediaPermissionBlocked('microphone')) {
+      showMediaPermissionToast('microphone');
+      return;
+    }
+
     try {
       const newState = await wrapper.toggleAudio();
       setIsMicOn(newState);
@@ -2322,6 +2329,11 @@ export const useDailyRoom = (options: DailyRoomOptions): UseDailyRoomReturn => {
         description: 'Your video has been disabled by the host',
         variant: 'destructive'
       });
+      return;
+    }
+
+    if (!isCameraOn && await isMediaPermissionBlocked('camera')) {
+      showMediaPermissionToast('camera');
       return;
     }
 

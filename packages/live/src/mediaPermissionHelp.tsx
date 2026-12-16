@@ -18,6 +18,25 @@ export const isPermissionDeniedError = (e: unknown): boolean => {
   return /permission denied/i.test(err?.message ?? '');
 };
 
+/** The browser already says this site's camera/mic is blocked. Then the
+ *  browser shows no prompt at all and turning the device on fails at once,
+ *  so we go straight to the fix steps. Not in the app (the WebView's answer
+ *  doesn't reflect Android's own permission) or where the browser can't
+ *  answer (Firefox doesn't know 'camera'): those just try as before. */
+export async function isMediaPermissionBlocked(kind: MediaPermissionKind): Promise<boolean> {
+  try {
+    if (Capacitor.isNativePlatform()) return false;
+  } catch {
+    /* not in the app */
+  }
+  try {
+    const status = await navigator.permissions?.query({ name: kind as PermissionName });
+    return status?.state === 'denied';
+  } catch {
+    return false;
+  }
+}
+
 type Platform = 'android-app' | 'ios-app' | 'ios-web' | 'android-web' | 'mac' | 'windows' | 'other';
 
 function detectPlatform(): Platform {
