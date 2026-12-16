@@ -14,6 +14,7 @@ import {
   purchaseAddon,
   hasLargeAudience,
   hasLargeMeetings,
+  largeAudienceCap,
   LARGE_AUDIENCE_LIMITS,
   BASE_MEETING_CAP,
   fetchLaunchOfferStatus,
@@ -184,25 +185,48 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
   const cardCountry = (plan: MinistryPartnerPlan) => (isNigeria && !plan.paystackPlanCode ? 'US' : country);
   const hasStoragePack = myAddons.some((a) => a.addonType === 'storage_pack');
   const currentPlan = plans.find((p) => p.slug === currentSlug) ?? null;
-  // Audience limits (0440): the plan's webinar live seats / total, raised by
-  // the Large Audience add-on — the same numbers livekit-token enforces.
+  // Audience limits (0440, 0445): the same numbers livekit-token enforces.
+  // Meetings: the plan's meeting_participant_cap (Starter 150, Growth+ 300),
+  // raised to 300 by Large Meetings or a webinar add-on. Webinars: the plan's
+  // audience, raised to the webinar add-on's size (500 or 1,000).
   const largeAudience = hasLargeAudience(myAddons);
-  const effectiveLiveSeats = largeAudience
-    ? Math.max(LARGE_AUDIENCE_LIMITS.liveSeats, currentPlan?.liveSeats ?? 0)
-    : currentPlan?.liveSeats ?? null;
+  const planMeetingCap = (plan: MinistryPartnerPlan | null) => plan?.meetingCap ?? BASE_MEETING_CAP;
   const effectiveParticipantCap = largeAudience
-    ? Math.max(LARGE_AUDIENCE_LIMITS.audienceCap, currentPlan?.participantCap ?? 0)
+    ? Math.max(largeAudienceCap(myAddons), currentPlan?.participantCap ?? 0)
     : currentPlan?.participantCap ?? null;
-  const effectiveMeetingCap = hasLargeMeetings(myAddons) ? LARGE_AUDIENCE_LIMITS.meetingCap : BASE_MEETING_CAP;
+  const effectiveMeetingCap = hasLargeMeetings(myAddons)
+    ? Math.max(LARGE_AUDIENCE_LIMITS.meetingCap, planMeetingCap(currentPlan))
+    : planMeetingCap(currentPlan);
 
-  // Large Meetings / Large Webinars get their own card right under the plan
-  // grid so they're easy to find; the generic Add-ons card lists the rest.
+  // Large Meetings sits inside the plan cards that need it (Starter); the
+  // webinar add-ons get their own card right under the plan grid. The
+  // generic Add-ons card lists the rest.
   const isAudienceAddon = (t: string) => t === 'large_meetings' || t === 'large_audience';
-  const audienceAddons = addonCatalog.filter((i) => isAudienceAddon(i.addonType));
+  const webinarAddons = addonCatalog
+    .filter((i) => i.addonType === 'large_audience')
+    .sort((a, b) => (a.unitParticipants ?? 0) - (b.unitParticipants ?? 0));
   const otherAddons = addonCatalog.filter((i) => !isAudienceAddon(i.addonType));
-  const largeMeetingsItem = audienceAddons.find((i) => i.addonType === 'large_meetings') ?? null;
+  const largeMeetingsItem = addonCatalog.find((i) => i.addonType === 'large_meetings') ?? null;
+  const webinarSize = (item: { unitParticipants: number | null }) => item.unitParticipants ?? LARGE_AUDIENCE_LIMITS.audienceCap;
+  const ownsAddon = (item: MinistryAddonCatalogItem) => myAddons.some((a) =>
+    a.addonType === item.addonType && (item.addonType !== 'large_audience' || webinarSize(a) === webinarSize(item)));
   const addonPrice = (item: MinistryAddonCatalogItem) =>
     money(isNigeria && item.priceNgn != null ? item.priceNgn : item.priceUsd, isNigeria && item.priceNgn != null ? 'NGN' : 'USD');
+  // "Starter $12 + Large Meetings $7 = $19/mo". Always monthly, in the
+  // plan's currency (Naira only when the plan and add-on both have it).
+  const cheapestPlan = [...plans]
+    .sort((a, b) => resolvePlanPricing(a, 'US', 'monthly').amount - resolvePlanPricing(b, 'US', 'monthly').amount)[0] ?? null;
+  const bundleFor = (item: MinistryAddonCatalogItem, basePlan: MinistryPartnerPlan | null, name: string) => {
+    if (!basePlan) return null;
+    const base = resolvePlanPricing(basePlan, cardCountry(basePlan), 'monthly');
+    const addon = base.currency === 'NGN' && item.priceNgn != null ? item.priceNgn : item.priceUsd;
+    const currency = base.currency === 'NGN' && item.priceNgn == null ? 'USD' : base.currency;
+    const planAmount = currency === base.currency ? base.amount : resolvePlanPricing(basePlan, 'US', 'monthly').amount;
+    return `${basePlan.name} ${money(planAmount, currency)} + ${name} ${money(addon, currency)} = ${money(planAmount + addon, currency)}/mo`;
+  };
+  // Webinar bundles are priced against the ministry's current plan, or the
+  // cheapest plan when it has none yet.
+  const webinarBundleBase = (isPaid ? currentPlan : null) ?? cheapestPlan;
 
   // Launch offer: shown to ministries without a paid plan on monthly
   // billing. ministry-checkout makes the final eligibility check.
@@ -478,20 +502,35 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
                 )}
               </CardHeader>
               <CardContent className="space-y-3">
-                {plan.participantCap != null && (
-                  <div className="space-y-1 text-xs">
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  <Badge variant="outline" className="font-normal">
+                    Meetings: up to {planMeetingCap(plan).toLocaleString()} people
+                  </Badge>
+                  {plan.participantCap != null && (
                     <Badge variant="outline" className="font-normal">
                       Webinars: {formatParticipantCap(plan.participantCap)} attendees
                     </Badge>
-                    <p className="text-muted-foreground">
-                      {plan.liveSeats != null && plan.liveSeats < plan.participantCap
-                        ? `${formatParticipantCap(plan.liveSeats)} watch live, the rest on the stream (a few seconds behind).`
-                        : 'Everyone watches live.'}
-                      {` Meetings up to ${BASE_MEETING_CAP}`}
-                      {largeMeetingsItem
-                        ? `, or ${LARGE_AUDIENCE_LIMITS.meetingCap} with the Large Meetings add-on (+${addonPrice(largeMeetingsItem)}/mo).`
-                        : '.'}
-                    </p>
+                  )}
+                </div>
+                {largeMeetingsItem && planMeetingCap(plan) < LARGE_AUDIENCE_LIMITS.meetingCap && (
+                  <div className="space-y-2 rounded-md border border-purple-200 bg-purple-50/60 p-3 text-xs">
+                    <p className="text-sm font-medium">Add-on: {LARGE_AUDIENCE_LIMITS.meetingCap}-person meetings</p>
+                    <p className="font-semibold text-purple-700">{bundleFor(largeMeetingsItem, plan, 'Large Meetings')}</p>
+                    {ownsAddon(largeMeetingsItem) ? (
+                      <Badge variant="secondary">Active</Badge>
+                    ) : isCurrent ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full"
+                        disabled={buyingAddonId === largeMeetingsItem.id}
+                        onClick={() => buyAddon(largeMeetingsItem)}
+                      >
+                        {buyingAddonId === largeMeetingsItem.id ? 'Adding…' : `Add Large Meetings (+${addonPrice(largeMeetingsItem)}/mo)`}
+                      </Button>
+                    ) : (
+                      <p className="text-muted-foreground">Choose {plan.name} below, then add it here.</p>
+                    )}
                   </div>
                 )}
                 <ul className="space-y-1 text-sm text-muted-foreground">
@@ -505,30 +544,28 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
           );
         })}
       </div>
-      {audienceAddons.length > 0 && (
-        <Card id="bigger-meetings" className="border-purple-200 bg-purple-50/40">
+      {webinarAddons.length > 0 && (
+        <Card id="bigger-webinars" className="border-purple-200 bg-purple-50/40">
           <CardHeader>
-            <CardTitle className="text-base">Need bigger meetings or webinars?</CardTitle>
+            <CardTitle className="text-base">Need bigger webinars?</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Every plan includes meetings of up to {BASE_MEETING_CAP} people. Add one of these to any paid plan, billed monthly with your subscription.
+              Add one to any paid plan, billed monthly with your subscription. Each also gives you {LARGE_AUDIENCE_LIMITS.meetingCap}-person meetings.
             </p>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              {audienceAddons.map((item) => {
-                const owned = myAddons.some((a) => a.addonType === item.addonType);
+              {webinarAddons.map((item) => {
+                const name = `Webinars ${webinarSize(item).toLocaleString()}`;
                 return (
                   <div key={item.id} className="flex items-center justify-between gap-3 rounded-md border bg-background p-3">
                     <div>
-                      <p className="text-sm font-medium">{item.addonType === 'large_meetings' ? 'Large Meetings' : 'Large Webinars'}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {item.addonType === 'large_meetings'
-                          ? `Meetings up to ${LARGE_AUDIENCE_LIMITS.meetingCap} people.`
-                          : `Webinars up to ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live), plus meetings up to ${LARGE_AUDIENCE_LIMITS.meetingCap}.`}
-                      </p>
-                      <p className="text-xs font-medium">+{addonPrice(item)}/mo</p>
+                      <p className="text-sm font-medium">Webinars of {webinarSize(item).toLocaleString()} plus {LARGE_AUDIENCE_LIMITS.meetingCap}-person meetings</p>
+                      <p className="text-xs text-muted-foreground">+{addonPrice(item)}/mo</p>
+                      {bundleFor(item, webinarBundleBase, name) && (
+                        <p className="text-sm font-semibold text-purple-700">{bundleFor(item, webinarBundleBase, name)}</p>
+                      )}
                     </div>
-                    {owned ? (
+                    {ownsAddon(item) ? (
                       <Badge variant="secondary">Active</Badge>
                     ) : (
                       <Button
@@ -545,7 +582,9 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
               })}
             </div>
             {!isPaid && (
-              <p className="text-xs text-muted-foreground">Pick a plan above first, then add this from here.</p>
+              <p className="text-xs text-muted-foreground">
+                To set this up: choose a plan above and pay by card, then come back here and tap Add.
+              </p>
             )}
           </CardContent>
         </Card>
@@ -579,8 +618,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
             )}
             {isPaid && effectiveParticipantCap != null && (
               <p className="text-xs text-muted-foreground rounded-md border border-dashed px-3 py-2">
-                Your audience: <span className="font-medium text-foreground">webinars {formatParticipantCap(effectiveParticipantCap)} attendees
-                {effectiveLiveSeats != null && effectiveLiveSeats < effectiveParticipantCap ? ` (${formatParticipantCap(effectiveLiveSeats)} live, the rest on the stream)` : ''}, meetings up to {effectiveMeetingCap}</span>
+                Your audience: <span className="font-medium text-foreground">webinars {formatParticipantCap(effectiveParticipantCap)} attendees, meetings up to {effectiveMeetingCap}</span>
                 {largeAudience ? ', with Large Webinars.' : hasLargeMeetings(myAddons) ? ', with Large Meetings.' : '.'}
               </p>
             )}
@@ -593,7 +631,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
                         : a.addonType === 'member_block' ? `+${a.unitMembers} members`
                         : a.addonType === 'participant_block' ? `+${a.unitParticipants} participants`
                         : a.addonType === 'large_meetings' ? `Large Meetings: meetings up to ${LARGE_AUDIENCE_LIMITS.meetingCap}`
-                        : a.addonType === 'large_audience' ? `Large Webinars: webinars ${LARGE_AUDIENCE_LIMITS.audienceCap} (${LARGE_AUDIENCE_LIMITS.liveSeats} live), meetings ${LARGE_AUDIENCE_LIMITS.meetingCap}`
+                        : a.addonType === 'large_audience' ? `Webinars up to ${webinarSize(a).toLocaleString()}, meetings ${LARGE_AUDIENCE_LIMITS.meetingCap}`
                         : a.addonType === 'live_translation' ? `Live Translation, voice + captions, ${a.unitHours}h/month`
                         : 'Gift Aid & HMRC submission'}
                     </span>
