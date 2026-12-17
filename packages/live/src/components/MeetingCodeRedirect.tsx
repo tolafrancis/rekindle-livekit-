@@ -55,8 +55,8 @@ export function MeetingCodeRedirect() {
   if (notFound) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-2 p-6 text-center">
-        <p className="text-lg font-semibold">Meeting not found</p>
-        <p className="text-sm text-muted-foreground">Check the link and try again, or ask the host to send it again.</p>
+        <p className="text-lg font-semibold">Meeting link expired</p>
+        <p className="text-sm text-muted-foreground">This meeting link has expired or doesn't exist. Ask the host for a new link.</p>
       </div>
     );
   }
