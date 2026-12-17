@@ -251,6 +251,7 @@ const EnhancedVideoCallWrapper = ({
   // Live audience roster (everyone announces presence; host invites people up).
   const presenceMembers = useMeetingPresence(meeting.id, userId, userName, isGuest, isWebinar);
   const [meetingEnded, setMeetingEnded] = useState(false);
+  const [notStartedYet, setNotStartedYet] = useState(false);
 
   // Draggable position for the host's "raised hands / audience" panel.
   // Stored as an offset from its default bottom-left anchor so it starts
@@ -299,10 +300,21 @@ const EnhancedVideoCallWrapper = ({
     // dropped), don't end — the 4s poll re-checks once we're back.
     // Webinar audiences are HLS-only viewers, never in the room, so they
     // keep trusting the flag.
+    // Only a meeting we've seen running can have been "ended by the host".
+    // Someone let in before the host started it (a recurring link inside its
+    // time slot, a member's Join button) used to land here with is_active
+    // false and an empty room, and was told "The host has ended this
+    // meeting" (2026-12-17). They're sent back to the link's waiting room
+    // with "hasn't started yet" instead.
+    let seenLive = false;
     const onInactive = async () => {
       if (isWebinar) { if (!cancelled) setMeetingEnded(true); return; }
       const others = await getRoomOccupancy(meeting.room_name);
-      if (!cancelled && others === 0) setMeetingEnded(true);
+      if (cancelled) return;
+      if (others !== null && others > 0) { seenLive = true; return; }
+      if (others !== 0) return;
+      if (seenLive) setMeetingEnded(true);
+      else setNotStartedYet(true);
     };
     const check = async () => {
       const { data } = await supabase
@@ -310,7 +322,9 @@ const EnhancedVideoCallWrapper = ({
         .select('is_active')
         .eq('id', meeting.id)
         .maybeSingle();
-      if (!cancelled && data && data.is_active === false) await onInactive();
+      if (cancelled || !data) return;
+      if (data.is_active === true) { seenLive = true; return; }
+      if (data.is_active === false) await onInactive();
     };
     check();
     const poll = setInterval(check, 4000);
@@ -340,6 +354,18 @@ const EnhancedVideoCallWrapper = ({
     const timer = setTimeout(() => { onLeave(); }, 2500);
     return () => clearTimeout(timer);
   }, [meetingEnded, isHost, onLeave]);
+
+  // Joined before the host started it: say so and go back to the meeting
+  // link's waiting room, which joins them by itself once the host is in.
+  useEffect(() => {
+    if (!notStartedYet || isHost || meetingEnded) return;
+    toast(t('ministryInteractiveMeetings', 'meetingNotStartedYet', "This meeting hasn't started yet. We'll let you in when the host starts it."));
+    const timer = setTimeout(() => {
+      onLeave();
+      if (meeting.ministry_id) window.location.assign(`/ministry/${meeting.ministry_id}/meeting/${meeting.id}`);
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [notStartedYet, isHost, meetingEnded, onLeave, meeting.ministry_id, meeting.id]);
 
   useEffect(() => {
     if (!isHost) return;
@@ -1885,7 +1911,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
 
         toast.success(t('ministryInteractiveMeetings', 'openingMeeting', 'Opening meeting...'));
       } else {
-        toast.error(t('ministryInteractiveMeetings', 'meetingNotFound', 'Meeting not found'));
+        toast.error(t('ministryInteractiveMeetings', 'meetingLinkExpired', "This meeting link has expired or doesn't exist."));
         console.error('[MinistryInteractiveMeetings] Meeting not found:', autoOpenMeetingId);
       }
     }

@@ -4402,6 +4402,8 @@ export const DEFAULT_TRANSLATIONS: Translations = {
   skeleton: {
     "invalidMeetingLink": "Invalid meeting link",
     "meetingNotFoundOrInvalid": "Meeting not found or link is invalid",
+    "meetingLinkExpired": "This meeting link has expired or doesn't exist.",
+    "meetingNotStartedWaiting": "This meeting hasn't started yet. Waiting for the host to start it…",
     "meetingNotInChannel": "Meeting does not belong to this channel",
     "meetingNotInMinistry": "Meeting does not belong to this ministry",
     "unknownHost": "Unknown Host",
@@ -6095,6 +6097,8 @@ export const DEFAULT_TRANSLATIONS: Translations = {
   },
   liveChannelInteractiveMeetings: {
     "hostEndedMeeting": "The host has ended this meeting",
+    "meetingNotStartedYet": "This meeting hasn't started yet. We'll let you in when the host starts it.",
+    "meetingLinkExpired": "This meeting link has expired or doesn't exist.",
     "closing": "Closing…",
     "meetingEndedForAll": "Meeting ended for all participants",
     "failedEndMeeting": "Failed to end meeting",
@@ -6208,6 +6212,8 @@ export const DEFAULT_TRANSLATIONS: Translations = {
   },
   ministryInteractiveMeetings: {
     "hostEndedMeeting": "The host has ended this meeting",
+    "meetingNotStartedYet": "This meeting hasn't started yet. We'll let you in when the host starts it.",
+    "meetingLinkExpired": "This meeting link has expired or doesn't exist.",
     "meetingEndedForAll": "Meeting ended for all participants",
     "failedToEndMeeting": "Failed to end meeting",
     "participantAdmitted": "Participant admitted to meeting",

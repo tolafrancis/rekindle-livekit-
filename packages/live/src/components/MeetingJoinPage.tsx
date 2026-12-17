@@ -95,6 +95,7 @@ import { formatMeetingTime, nextMeetingOccurrence } from '@rekindle/features/mee
 import { isNativeApp, isDesktopApp } from '@rekindle/features/platform';
 import { DEFAULT_APP_DOWNLOAD_LINKS, loadAppDownloadLinks, type AppDownloadLinks } from '@rekindle/features/appDownloadLinks';
 import RegisterMeetingButton from './RegisterMeetingButton';
+import { getRoomOccupancy } from '../roomOccupancy';
 import {
   Loader2,
   Video,
@@ -328,7 +329,8 @@ const MeetingJoinPage: React.FC = () => {
 
       if (!meeting) {
         if (silent) return; // keep showing what we have; next poll retries
-        setError(t('skeleton', 'meetingNotFoundOrInvalid', 'Meeting not found or link is invalid'));
+        // Deleted (or never existed): say so plainly.
+        setError(t('skeleton', 'meetingLinkExpired', "This meeting link has expired or doesn't exist."));
         setLoading(false);
         return;
       }
@@ -381,6 +383,17 @@ const MeetingJoinPage: React.FC = () => {
         status = 'ended';
       } else if (now >= startTime && now <= endTime && !endedThisOccurrence) {
         status = 'live';
+      }
+
+      // "Live" must mean somebody is actually in the room (2026-12-17). Being
+      // inside the scheduled window (or a stale is_active) used to send
+      // visitors straight into an empty room before the host had started it;
+      // the call screen then saw nobody there and told them "The host has
+      // ended this meeting". Ask LiveKit: an empty room is still waiting for
+      // its host. If LiveKit can't be reached, trust is_active alone.
+      if (status === 'live') {
+        const occupants = await getRoomOccupancy(meeting.room_name);
+        if (occupants === 0 || (occupants === null && !meeting.is_active)) status = 'scheduled';
       }
 
       if (silent) {
@@ -807,7 +820,7 @@ const MeetingJoinPage: React.FC = () => {
       {(msUntilStart === null || msUntilStart <= 0) && (
         <p className="text-sm font-medium text-blue-700 dark:text-blue-300 inline-flex items-center gap-1.5">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          {t('skeleton', 'waitingForHost', 'Waiting for the host to start the meeting…')}
+          {t('skeleton', 'meetingNotStartedWaiting', "This meeting hasn't started yet. Waiting for the host to start it…")}
         </p>
       )}
       <p className="text-xs text-muted-foreground">
