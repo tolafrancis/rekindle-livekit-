@@ -117,12 +117,14 @@ function capsFromSub(sub: any): MinistryCaps {
     // Broadcast channel & Video Conferencing", and the billing page's
     // participant caps apply to "Meetings and Webinars" from Starter up.
     webinars: feat('webinars', liveAllowed),
-    recordMeetings: feat('recordMeetings', rank >= 2),
+    // Every paid plan from Starter up (2026-12-17); recording hours per
+    // plan are enforced by livekit-egress (get_ministry_recording_status).
+    recordMeetings: feat('recordMeetings', rank >= 1),
     broadcastMessaging: feat('broadcastMessaging', broadcastAllowed),
     manageTeam: feat('manageTeam', rank >= 2),
     // "Full Ministry CRM suite on Growth Partner and above" per the plan
     // copy (0258_ministry_tier_rebrand.sql) and the ministry_inbox_gate
-    // upgrade prompt — same rank threshold as manageTeam/recordMeetings.
+    // upgrade prompt — same rank threshold as manageTeam.
     crmChannels: feat('crmChannels', rank >= 2),
     // rank >= 4 = top tier only (ministry_plus) — was rank >= 3 back when there
     // were only 3 tiers; the 0258 rebrand added a 4th tier above ministry_partner.

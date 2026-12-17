@@ -11,6 +11,7 @@ import {
   openMinistryBillingPortal,
   fetchAddonCatalog,
   fetchMinistryAddons,
+  fetchMinistryRecordingStatus,
   purchaseAddon,
   hasLargeAudience,
   hasLargeMeetings,
@@ -26,6 +27,7 @@ import {
   type MinistryPartnerPlan,
   type MinistryAddonCatalogItem,
   type MinistryAddon,
+  type MinistryRecordingStatus,
   type BillingProvider,
   type BillingCycle,
 } from '@rekindle/features/ministryBilling';
@@ -84,6 +86,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
 
   const [addonCatalog, setAddonCatalog] = useState<MinistryAddonCatalogItem[]>([]);
   const [myAddons, setMyAddons] = useState<MinistryAddon[]>([]);
+  const [recordingStatus, setRecordingStatus] = useState<MinistryRecordingStatus | null>(null);
   const [buyingAddonId, setBuyingAddonId] = useState<string | null>(null);
 
   const [launchOffer, setLaunchOffer] = useState<LaunchOfferStatus | null>(null);
@@ -124,6 +127,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
       const { addons } = await fetchMinistryAddons(currentMinistryId);
       setMyAddons(addons);
     })();
+    fetchMinistryRecordingStatus(currentMinistryId).then(setRecordingStatus);
   }, [currentMinistryId]);
 
   useEffect(() => {
@@ -175,6 +179,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
     toast({ title: 'Add-on purchased', description: item.label });
     const { addons } = await fetchMinistryAddons(currentMinistryId);
     setMyAddons(addons);
+    fetchMinistryRecordingStatus(currentMinistryId).then(setRecordingStatus);
   };
 
   const currentSlug = entitlements.tierSlug;
@@ -624,6 +629,15 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
                 {largeAudience ? ', with Large Webinars.' : hasLargeMeetings(myAddons) ? ', with Large Meetings.' : '.'}
               </p>
             )}
+            {isPaid && recordingStatus && (
+              <p className="text-xs text-muted-foreground rounded-md border border-dashed px-3 py-2">
+                Meeting recording this month: <span className="font-medium text-foreground">
+                  {recordingStatus.hoursUsed.toLocaleString(undefined, { maximumFractionDigits: 1 })} of {(recordingStatus.hoursIncluded + recordingStatus.hoursAddon).toLocaleString()} hours used
+                </span>
+                {recordingStatus.hoursAddon > 0 ? ` (includes +${recordingStatus.hoursAddon} add-on hours)` : ''}
+                {hasStoragePack ? '.' : recordingStatus.retentionDays == null ? ', kept until you delete them.' : `, kept ${recordingStatus.retentionDays} days.`}
+              </p>
+            )}
             {myAddons.length > 0 && (
               <ul className="space-y-1 text-sm">
                 {myAddons.map((a) => (
@@ -635,6 +649,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
                         : a.addonType === 'large_meetings' ? `Large Meetings: meetings up to ${LARGE_AUDIENCE_LIMITS.meetingCap}`
                         : a.addonType === 'large_audience' ? `Webinars up to ${webinarSize(a).toLocaleString()}, meetings ${LARGE_AUDIENCE_LIMITS.meetingCap}`
                         : a.addonType === 'live_translation' ? `Live Translation, voice + captions, ${a.unitHours}h/month`
+                        : a.addonType === 'recording_hours' ? `+${a.unitHours ?? 10} recording hours / month`
                         : 'Gift Aid & HMRC submission'}
                     </span>
                     <Badge variant="secondary">Active — {money(isNigeria && a.priceNgn != null ? a.priceNgn : a.priceUsd, isNigeria && a.priceNgn != null ? 'NGN' : 'USD')}/mo</Badge>
