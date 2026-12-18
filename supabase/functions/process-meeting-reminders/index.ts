@@ -113,7 +113,7 @@ async function sendRemindersForMeeting(
   meeting: any,
   path: string,
   origin: string,
-  addKindRecipients: (meeting: any, addUser: AddUser) => Promise<void>,
+  addKindRecipients: (supabase: SupabaseClientLike, meeting: any, addUser: AddUser) => Promise<void>,
   nowMs: number,
 ): Promise<{ delivered: number; skipped: number }> {
   let delivered = 0;
@@ -133,7 +133,7 @@ async function sendRemindersForMeeting(
   const addUser: AddUser = (uid) => { if (uid && !byKey.has(uid)) byKey.set(uid, { key: uid, userId: uid, email: null, name: null }); };
 
   addUser(meeting.host_id);
-  await addKindRecipients(meeting, addUser);
+  await addKindRecipients(supabase, meeting, addUser);
 
   // Registrants (every kind). Users merge by uid; guests keyed by email.
   const { data: regs } = await supabase
@@ -371,7 +371,7 @@ serve(async (req) => {
       ownerCol: "ministry_id" | "channel_id";
       path: (m: any) => string;
       origin: string;
-      addRecipients: (meeting: any, addUser: AddUser) => Promise<void>;
+      addRecipients: (supabase: SupabaseClientLike, meeting: any, addUser: AddUser) => Promise<void>;
     }[] = [
       { kind: "ministry", table: "ministry_video_meetings", ownerCol: "ministry_id",
         path: (m) => `/ministry/${m.ministry_id}/meeting/${m.id}`, origin: ministryOrigin,
