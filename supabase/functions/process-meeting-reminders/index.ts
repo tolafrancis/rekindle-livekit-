@@ -33,6 +33,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 const GRACE_MINUTES = 10; // 2× the 5-min cadence, so one missed tick still delivers.
 
 type Kind = "ministry" | "channel" | "webinar";
@@ -206,12 +208,19 @@ async function sendRemindersForMeeting(
             <p style="font-size:12px;color:#888">If the button doesn't work, paste this link into your browser:<br>${emailUrl}</p>
           </div>`;
         try {
-          const resp = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ from: fromEmail, to: [rec.email], subject: title, html }),
-          });
-          if (!resp.ok) console.error(`[meeting-reminders] email ${rec.email}:`, await resp.text());
+          // Resend allows 10 requests/second: pace sends and retry on 429, or a
+          // 30+ person webinar loses some of its reminder emails.
+          let resp: Response | null = null;
+          for (let attempt = 0; attempt < 4; attempt++) {
+            await sleep(attempt === 0 ? 150 : 1000 * attempt);
+            resp = await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+              body: JSON.stringify({ from: fromEmail, to: [rec.email], subject: title, html }),
+            });
+            if (resp.status !== 429) break;
+          }
+          if (resp && !resp.ok) console.error(`[meeting-reminders] email ${rec.email}:`, await resp.text());
         } catch (e) {
           console.error(`[meeting-reminders] email err ${rec.email}:`, (e as Error).message);
         }
