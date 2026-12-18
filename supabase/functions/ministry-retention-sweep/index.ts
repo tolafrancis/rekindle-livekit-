@@ -193,6 +193,34 @@ serve(async (req) => {
       }
     }
 
+    // How long each paid plan keeps recordings (0448, 2026-12-17): Starter 7,
+    // Growth 30, Ministry Partner 90, Ministry Plus null = until deleted.
+    // Applies to recordings only (not video messages), for ministries
+    // without a storage pack. Broadcasts never drop below their 30 days.
+    const planRetention = new Map<string, number | null>();
+    {
+      const [{ data: subs }, { data: plans }] = await Promise.all([
+        admin.from('ministry_subscriptions').select('ministry_id, plan_type, created_at')
+          .eq('status', 'active').order('created_at', { ascending: false }),
+        admin.from('ministry_partner_plans').select('slug, recording_retention_days'),
+      ]);
+      const daysBySlug = new Map<string, number | null>();
+      for (const p of (plans ?? []) as { slug: string; recording_retention_days: number | null }[]) {
+        daysBySlug.set(p.slug, p.recording_retention_days);
+      }
+      for (const sub of (subs ?? []) as { ministry_id: string; plan_type: string | null }[]) {
+        if (planRetention.has(sub.ministry_id) || !sub.plan_type || !daysBySlug.has(sub.plan_type)) continue;
+        planRetention.set(sub.ministry_id, daysBySlug.get(sub.plan_type) ?? null);
+      }
+    }
+    function recordingRetention(ministryId: string, kind: string): { days: number; inGrace: boolean } | null {
+      const fallback = kind === 'meeting' ? MEETING_RETENTION_DAYS : BROADCAST_RETENTION_DAYS;
+      if (premiumMap.has(ministryId) || !planRetention.has(ministryId)) return effectiveRetention(ministryId, fallback);
+      const planDays = planRetention.get(ministryId);
+      if (planDays == null) return null; // Ministry Plus: kept until deleted
+      return { days: Math.max(planDays, fallback), inGrace: false };
+    }
+
     // Effective retention window (in days) for a ministry + content kind,
     // and whether it's still within the post-change grace period (in which
     // case notices still fire, but nothing gets deleted yet — see 0269).
@@ -235,7 +263,7 @@ serve(async (req) => {
       const ministryId = await resolveMinistryId(admin, rec);
       if (!ministryId) continue; // individual meeting, not ministry-billed
 
-      const retention = effectiveRetention(ministryId, rec.kind === 'meeting' ? MEETING_RETENTION_DAYS : BROADCAST_RETENTION_DAYS);
+      const retention = recordingRetention(ministryId, rec.kind);
       if (!retention) continue; // storage-pack ministry set to "never delete"
       const { days: retentionDays, inGrace } = retention;
       const ageDays = (now - new Date(rec.ended_at).getTime()) / MS_PER_DAY;
