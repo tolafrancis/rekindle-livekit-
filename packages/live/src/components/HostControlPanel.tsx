@@ -227,10 +227,11 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
               </h3>
             </div>
 
-            <ScrollArea
-              className="flex-1 min-h-0 -mx-4 px-4"
-              style={{ overflow: 'unset', minHeight: 'unset' }}
-            >
+            {/* Plain scroll box (2026-12-18). This was a ScrollArea with
+                overflow/minHeight forced to "unset", which let it grow to the
+                full list height inside the clipped panel, so with 28 people
+                only the first three could ever be seen. */}
+            <div className="flex-1 min-h-0 -mx-4 px-4 overflow-y-auto overscroll-contain">
               {activeParticipants.length === 0 ? (
                 <div className="flex items-center justify-center h-32">
                   <p className="text-gray-400 text-sm text-center">
@@ -415,7 +416,7 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
                   ))}
                 </div>
               )}
-            </ScrollArea>
+            </div>
           </TabsContent>
 
           {/* Waiting Room Tab */}
