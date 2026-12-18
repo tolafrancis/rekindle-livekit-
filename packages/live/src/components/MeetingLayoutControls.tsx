@@ -61,20 +61,31 @@ interface ParticipantTileMenuProps {
   onDisableVideo: (id: string) => void;
   onSetRole: (id: string, role: 'host' | 'co-host' | 'attendee') => void;
   onRemove: (id: string) => void;
+  /** Told when this menu opens/closes, so the call can hold the tile layout
+   *  still while it's open (2026-12-18). */
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** The "⋯" menu on a participant's tile. */
 export const ParticipantTileMenu: React.FC<ParticipantTileMenuProps> = ({
   participant, layout, actions, isModerator, canMakeHost, role, isPinned,
-  onPin, onMute, onDisableVideo, onSetRole, onRemove,
+  onPin, onMute, onDisableVideo, onSetRole, onRemove, onOpenChange,
 }) => {
+  const [open, setOpen] = React.useState(false);
+  const onOpenChangeRef = React.useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const handleOpenChange = (next: boolean) => { setOpen(next); onOpenChangeRef.current?.(next); };
+  const openRef = React.useRef(open);
+  openRef.current = open;
+  // If the tile goes away while its menu is open, release the layout hold.
+  React.useEffect(() => () => { if (openRef.current) onOpenChangeRef.current?.(false); }, []);
   const id = participant.sessionId;
   const spotlit = layout.spotlightParticipants.includes(id);
   const onlyOne = spotlit && layout.spotlightParticipants.length === 1;
   const limit = layout.layoutMode === 'dual' ? MAX_DUAL_SPOTLIGHT : MAX_SPOTLIGHT;
   const full = !spotlit && layout.spotlightParticipants.length >= limit;
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"

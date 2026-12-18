@@ -2104,7 +2104,13 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
     }
     return layoutState;
   }, [viewMode, layoutState]);
-  const stage = useMemo(() => resolveStage({
+  // Webinar/meeting bug (2026-12-18, Tola): opening a tile's "⋯" menu and
+  // reaching for Spotlight was impossible in a busy call: whoever spoke next
+  // became the featured tile / jumped to the front of the strip, so the tile
+  // (and its open menu) moved and the click landed on someone else. While any
+  // tile menu is open the layout is held still.
+  const [tileMenuOpen, setTileMenuOpen] = useState(false);
+  const liveStage = useMemo(() => resolveStage({
     state: viewState,
     participants: participants.map((p: any) => ({
       sessionId: p.sessionId,
@@ -2117,6 +2123,9 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
     recentSpeakers,
     defaultFeaturedId: stageFallbackId,
   }), [viewState, viewMode, participants, screenSharer, pinnedParticipantId, autoSpeakerId, recentSpeakers, stageFallbackId]);
+  const frozenStageRef = useRef(liveStage);
+  if (!tileMenuOpen) frozenStageRef.current = liveStage;
+  const stage = tileMenuOpen ? frozenStageRef.current : liveStage;
   const mainParticipants = useMemo(
     () => stage.main.map((id) => participantsById.get(id)).filter(Boolean) as any[],
     [stage, participantsById],
@@ -2152,19 +2161,28 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
   // speakers first; later pages use the plain join order so people don't jump
   // between pages whenever someone talks.
   const [tilePage, setTilePage] = useState(0);
-  const capTiles = (list: any[], page: number): { visible: any[]; overflowCount: number; prevCount: number; page: number } => {
+  const lastPageOrderRef = useRef<string[]>([]);
+  const capTiles = (list: any[], page: number, holdOrder = false): { visible: any[]; overflowCount: number; prevCount: number; page: number } => {
     if (list.length <= MAX_ONSCREEN_TILES) return { visible: list, overflowCount: 0, prevCount: 0, page: 0 };
     const pageCount = Math.ceil(list.length / MAX_ONSCREEN_TILES);
     const safePage = Math.min(Math.max(page, 0), pageCount - 1);
     if (safePage === 0) {
-      const ordered = [...list].sort((a, b) => (b.isSpeaking ? 1 : 0) - (a.isSpeaking ? 1 : 0));
+      // While a tile menu is open, keep the order the viewer is looking at.
+      const prev = lastPageOrderRef.current;
+      const ordered = holdOrder && prev.length
+        ? [...list].sort((a, b) => {
+          const ia = prev.indexOf(a.sessionId); const ib = prev.indexOf(b.sessionId);
+          return (ia < 0 ? Infinity : ia) - (ib < 0 ? Infinity : ib);
+        })
+        : [...list].sort((a, b) => (b.isSpeaking ? 1 : 0) - (a.isSpeaking ? 1 : 0));
+      lastPageOrderRef.current = ordered.map((p) => p.sessionId);
       return { visible: ordered.slice(0, MAX_ONSCREEN_TILES), overflowCount: ordered.length - MAX_ONSCREEN_TILES, prevCount: 0, page: 0 };
     }
     const start = safePage * MAX_ONSCREEN_TILES;
     const visible = list.slice(start, start + MAX_ONSCREEN_TILES);
     return { visible, overflowCount: list.length - start - visible.length, prevCount: start, page: safePage };
   };
-  const cappedThumbnails = useMemo(() => capTiles(thumbnailParticipants, tilePage), [thumbnailParticipants, tilePage]);
+  const cappedThumbnails = useMemo(() => capTiles(thumbnailParticipants, tilePage, tileMenuOpen), [thumbnailParticipants, tilePage, tileMenuOpen]);
   // Keep the stored page in range when people leave.
   useEffect(() => {
     if (cappedThumbnails.page !== tilePage) setTilePage(cappedThumbnails.page);
@@ -2419,6 +2437,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           onDisableVideo={(id) => disableParticipantVideo(id)}
           onSetRole={(id, role) => assignRole(id, role)}
           onRemove={(id) => removeParticipant(id)}
+          onOpenChange={setTileMenuOpen}
         />
       </div>
     );
