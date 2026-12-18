@@ -29,6 +29,11 @@ interface HlsPlayerProps {
    *  no-ops cleanly on an absent src, leaving the loading UI in place. */
   src?: string;
   muted?: boolean;
+  /** If given, a blocked autoplay WITH sound (no tap yet) doesn't show the
+   *  full-screen "Tap to enable sound" overlay: the player retries muted so
+   *  the picture starts, and calls this so the parent can show its own
+   *  "Tap for sound" button. */
+  onAutoplayBlocked?: () => void;
   className?: string;
   poster?: string;
   onEnded?: () => void;
@@ -63,10 +68,12 @@ interface HlsPlayerProps {
  * (ENDLIST) it shows an "ended" state; brief startup errors recover in place.
  */
 export const HlsPlayer = forwardRef<HlsPlayerHandle, HlsPlayerProps>(function HlsPlayer(
-  { src, muted = false, className, poster, onEnded, targetLatencySeconds = 6, debug = false, onLatencyChange },
+  { src, muted = false, onAutoplayBlocked, className, poster, onEnded, targetLatencySeconds = 6, debug = false, onLatencyChange },
   ref,
 ) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const onAutoplayBlockedRef = useRef(onAutoplayBlocked);
+  onAutoplayBlockedRef.current = onAutoplayBlocked;
 
   // "Join Broadcast" gesture priming (2026-08-22) — see HlsPlayerHandle's
   // doc comment. play() on an element with no src yet just rejects
@@ -246,7 +253,14 @@ export const HlsPlayer = forwardRef<HlsPlayerHandle, HlsPlayerProps>(function Hl
     // times first; only surface the unlock prompt if it's still failing.
     const attemptPlay = () => {
       video.play().then(() => setNeedsUnlock(false)).catch(() => {
-        if (!hasPlayedOnce || cancelled) { setNeedsUnlock(true); return; }
+        if (cancelled) return;
+        if (!hasPlayedOnce && !video.muted && onAutoplayBlockedRef.current) {
+          video.muted = true;
+          onAutoplayBlockedRef.current();
+          video.play().then(() => setNeedsUnlock(false)).catch(() => setNeedsUnlock(true));
+          return;
+        }
+        if (!hasPlayedOnce) { setNeedsUnlock(true); return; }
         let attempt = 0;
         const retry = () => {
           if (cancelled) return;
