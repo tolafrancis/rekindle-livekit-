@@ -29,11 +29,14 @@ interface WebinarLiveViewProps {
   /** `info` carries the plan's limits when the refusal was webinar_live_full. */
   onFallback: (reason: string, info?: { liveSeats?: number; audienceCap?: number }) => void;
   onEnded: () => void;
+  /** Called when the browser blocks sound until the viewer taps (no user
+   *  gesture yet). The parent shows its mute button as muted + "Tap for sound". */
+  onAudioBlocked?: () => void;
 }
 
 const TOKEN_TIMEOUT_MS = 12000;
 
-export function WebinarLiveView({ webinarId, roomName, userName, muted, onFallback, onEnded }: WebinarLiveViewProps) {
+export function WebinarLiveView({ webinarId, roomName, userName, muted, onFallback, onEnded, onAudioBlocked }: WebinarLiveViewProps) {
   const [tiles, setTiles] = useState<Tile[]>([]);
   const [layout, setLayout] = useState<MeetingLayoutState>(DEFAULT_LAYOUT_STATE);
   const [activeSpeaker, setActiveSpeaker] = useState<string | null>(null);
@@ -45,6 +48,8 @@ export function WebinarLiveView({ webinarId, roomName, userName, muted, onFallba
   const onFallbackRef = useRef(onFallback);
   onFallbackRef.current = onFallback;
   const onEndedRef = useRef(onEnded);
+  const onAudioBlockedRef = useRef(onAudioBlocked);
+  onAudioBlockedRef.current = onAudioBlocked;
   onEndedRef.current = onEnded;
 
   useEffect(() => {
@@ -85,6 +90,9 @@ export function WebinarLiveView({ webinarId, roomName, userName, muted, onFallba
         const first = speakers.find((s) => !s.isLocal);
         if (first && !cancelled) setActiveSpeaker(first.identity);
         refresh();
+      })
+      .on(RoomEvent.AudioPlaybackStatusChanged, () => {
+        if (!cancelled && !room.canPlaybackAudio && !mutedRef.current) onAudioBlockedRef.current?.();
       })
       .on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
         if (cancelled) return;
@@ -128,6 +136,13 @@ export function WebinarLiveView({ webinarId, roomName, userName, muted, onFallba
         readLayout();
         refresh();
         setStatus('live');
+        // Sound is on by default (2026-12-18). If the browser still blocks it
+        // (no tap yet on this page), tell the parent so it can ask for one.
+        if (!mutedRef.current) {
+          room.startAudio().catch(() => {}).finally(() => {
+            if (!cancelled && !room.canPlaybackAudio && !mutedRef.current) onAudioBlockedRef.current?.();
+          });
+        }
       } catch (err) {
         if (!cancelled) onFallbackRef.current((err as Error)?.message || 'connect_failed');
       }
