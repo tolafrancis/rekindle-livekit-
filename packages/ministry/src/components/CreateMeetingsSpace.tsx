@@ -118,7 +118,7 @@ export default function CreateMeetingsSpace({ onCancel }: { onCancel?: () => voi
           </p>
           {onCancel && (
             <button type="button" className="text-xs text-muted-foreground underline" onClick={() => { setMeetingsSignup(false); onCancel(); }}>
-              Not now
+              Back
             </button>
           )}
         </CardContent>

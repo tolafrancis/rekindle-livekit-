@@ -22,6 +22,7 @@ import { MinistryMemberMenuSettings } from './MinistryMemberMenuSettings';
 import { MinistryNewPeople } from './MinistryNewPeople';
 import { normalizeSettingsSection, SECTIONS, toolsForSection, type SettingsSectionId } from './ministrySettingsSections';
 import { isMeetingsWorkspace } from './meetingsWorkspace';
+import { SwitchToMeetingsOnlyCard } from './SwitchToMeetingsOnlyCard';
 
 // Each settings section's managers are their own chunks, fetched when that
 // section is opened. They used to all ship in one ~490 KB file that had to
@@ -774,6 +775,9 @@ export const MinistrySettingsHub: React.FC<MinistrySettingsHubProps> = ({
         )}
         {currentSection === 'profile' && currentTool === 'custom-domain' && (
           <CustomDomainSettings ministryId={ministry.id} />
+        )}
+        {currentSection === 'profile' && currentTool === 'meetings-only' && !meetingsOnly && (
+          <SwitchToMeetingsOnlyCard ministryId={ministry.id} />
         )}
         {currentSection === 'profile' && currentTool === 'birthdays' && (
           <MinistryBirthdayWishes ministryId={ministry.id} ministryName={ministry.name} />

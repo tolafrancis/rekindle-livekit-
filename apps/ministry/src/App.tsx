@@ -17,7 +17,8 @@ import MinistryKiosk from '@rekindle/ministry/components/MinistryKiosk';
 import GiftAidDeclarationPage from '@rekindle/ministry/components/GiftAidDeclarationPage';
 import MemberMinistryProfile from '@rekindle/ministry/components/MemberMinistryProfile';
 import CreateMinistryWizard from '@rekindle/ministry/components/CreateMinistryWizard';
-import CreateMeetingsSpace, { wantsMeetingsSignup } from '@rekindle/ministry/components/CreateMeetingsSpace';
+import CreateMeetingsSpace, { wantsMeetingsSignup, setMeetingsSignup } from '@rekindle/ministry/components/CreateMeetingsSpace';
+import ChooseWorkspaceType from '@rekindle/ministry/components/ChooseWorkspaceType';
 import CustomDomainSettings from '@rekindle/ministry/components/CustomDomainSettings';
 import BillingSettings from '@rekindle/ministry/components/BillingSettings';
 import MemberAccountSettings from '@rekindle/ministry/components/MemberAccountSettings';
@@ -180,6 +181,8 @@ function AuthedShell() {
   // instead of creating a full ministry. Someone who already belongs to a
   // ministry gets the same step, with "Not now".
   const [meetingsSignup, setMeetingsSignupState] = useState(wantsMeetingsSignup);
+  // First step for someone with no ministry: full app or just meetings.
+  const [pickedMinistry, setPickedMinistry] = useState(false);
 
   useEffect(() => {
     if (user?.id) {
@@ -189,7 +192,15 @@ function AuthedShell() {
   if (loading) return <LoadingScreen />;
   const leadsMeetingsSpace = ministries.some((m) => m.workspaceType === 'meetings' && (m.isOwner || m.isLeader));
   if (meetingsSignup && !leadsMeetingsSpace) {
-    return <CreateMeetingsSpace onCancel={ministries.length > 0 ? () => setMeetingsSignupState(false) : undefined} />;
+    return <CreateMeetingsSpace onCancel={() => setMeetingsSignupState(false)} />;
+  }
+  if (ministries.length === 0 && !pickedMinistry) {
+    return (
+      <ChooseWorkspaceType
+        onMinistry={() => setPickedMinistry(true)}
+        onMeetings={() => { setMeetingsSignup(true); setMeetingsSignupState(true); }}
+      />
+    );
   }
   if (ministries.length === 0) return <CreateMinistryWizard onChooseMeetings={() => setMeetingsSignupState(true)} />;
   const meetingsWorkspace = currentMinistry?.workspaceType === 'meetings';

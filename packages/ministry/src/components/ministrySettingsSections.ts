@@ -81,6 +81,7 @@ export const SECTION_TOOLS: Record<SettingsSectionId, Array<{ id: string; label:
     { id: 'member-menu', label: 'Member menu' },
     { id: 'custom-domain', label: 'Custom domain' },
     { id: 'birthdays', label: 'Birthday wishes' },
+    { id: 'meetings-only', label: 'Meetings only' },
   ],
 };
 
