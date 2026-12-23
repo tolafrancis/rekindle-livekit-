@@ -1170,7 +1170,25 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
   // 2026-12-18 (Tola): it used to drop down on any mouse movement and cover
   // the spotlight / tile controls. It now opens and closes ONLY with its
   // people button.
+  // 2026-12-23 (Tola): opened, it has its own row above the speaker, like
+  // Zoom, instead of covering them. The button is in the top bar.
   const [stripPinned, setStripPinned] = useState(false);
+  // The control bar's real height, published as --call-bar-h so captions and
+  // the Live Scripture card (drawn by the pages around this component) sit
+  // just above it whether its buttons take one row or two.
+  const barObserverRef = useRef<ResizeObserver | null>(null);
+  const controlBarRef = useCallback((el: HTMLDivElement | null) => {
+    barObserverRef.current?.disconnect();
+    barObserverRef.current = null;
+    const root = document.documentElement;
+    if (!el) { root.style.removeProperty('--call-bar-h'); return; }
+    const publish = () => root.style.setProperty('--call-bar-h', `${el.offsetHeight}px`);
+    publish();
+    if (typeof ResizeObserver !== 'undefined') {
+      barObserverRef.current = new ResizeObserver(publish);
+      barObserverRef.current.observe(el);
+    }
+  }, []);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreTrayId = React.useId();
   useEffect(() => { if (!isPhone) setMoreOpen(false); }, [isPhone]);
@@ -2572,11 +2590,12 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
     );
   }
 
-  // Control-bar building blocks. 48px circles on phones (over the 44px
-  // minimum touch target), 64px from `sm` up; every button carries a visible
+  // Control-bar building blocks. 48px circles (over the 44px minimum touch
+  // target; 64px ones from `sm` up took too much height from the video,
+  // 2026-12-23); every button carries a visible
   // label and an aria-label.
-  const ctlCircle = 'relative w-12 h-12 sm:w-16 sm:h-16 rounded-full flex items-center justify-center transition-all duration-200 transform group-hover:scale-105';
-  const ctlIcon = 'h-5 w-5 sm:h-7 sm:w-7';
+  const ctlCircle = 'relative w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 transform group-hover:scale-105';
+  const ctlIcon = 'h-5 w-5 sm:h-6 sm:w-6';
   const ctlLabel = 'block whitespace-nowrap text-xs font-medium text-gray-300';
   const micLabel = isMicOn ? t('dailyVideoCall', 'mute', 'Mute') : t('dailyVideoCall', 'unmute', 'Unmute');
   const cameraLabel = isCameraOn ? t('dailyVideoCall', 'stopVideo', 'Stop Video') : t('dailyVideoCall', 'startVideo', 'Start Video');
@@ -2601,7 +2620,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
       }}
       title={isScreenSharing ? undefined : t('dailyVideoCall', 'shareScreenAudioHint', 'Tick "Share tab audio" / "Share system audio" in the picker to include sound')}
       aria-label={screenShareLabel}
-      className="flex flex-col items-center gap-1 sm:gap-2 group shrink-0"
+      className="flex flex-col items-center gap-1 group shrink-0"
     >
       <div className={`
         ${ctlCircle}
@@ -2639,7 +2658,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
       }}
       aria-label={t('dailyVideoCall', 'scripture', 'Scripture')}
       aria-expanded={showScripturePanel}
-      className="flex flex-col items-center gap-1 sm:gap-2 group shrink-0"
+      className="flex flex-col items-center gap-1 group shrink-0"
     >
       <div className={`
         ${ctlCircle}
@@ -2667,7 +2686,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
       onClick={handleToggleRecording}
       disabled={recordingStatus === 'starting' || recordingStatus === 'stopping'}
       aria-label={recordLabel}
-      className="flex flex-col items-center gap-1 sm:gap-2 group shrink-0"
+      className="flex flex-col items-center gap-1 group shrink-0"
     >
       <div className={`
         ${ctlCircle}
@@ -2680,7 +2699,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           : 'bg-gray-700 hover:bg-gray-600 text-white'}
       `}>
         {recordingStatus === 'starting' || recordingStatus === 'stopping' ? (
-          <Loader2 className="h-4 w-4 sm:h-7 sm:w-7 animate-spin" />
+          <Loader2 className="h-4 w-4 sm:h-6 sm:w-6 animate-spin" />
         ) : isRecordingActive ? (
           <Square className={ctlIcon} />
         ) : (
@@ -2690,6 +2709,9 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
       <span className={ctlLabel}>{recordLabel}</span>
     </button>
   ) : null;
+
+  const canToggleStrip = stage.kind === 'speaker' && !!featuredParticipant
+    && remoteParticipants.length > 0 && cappedThumbnails.visible.length > 0;
 
   // Active call screen - all media controls come from useDailyRoom
   return withAttach(
@@ -2810,7 +2832,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           );
           // The row of audience thumbnails under the main tiles.
           const filmstrip = (withSelf = false) => (cappedThumbnails.visible.length > 0 || (withSelf && selfInline)) && (
-            <ParticipantStrip className="h-20 sm:h-28">
+            <ParticipantStrip className="h-20 sm:h-24">
               {withSelf && selfInline && thumb(localParticipant, 'h-full aspect-video')}
               {backTile('h-full')}
               {cappedThumbnails.visible.map((p: any) => thumb(p, 'h-full aspect-video'))}
@@ -2840,7 +2862,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           if (stage.kind === 'screen' && screenSharer) {
             const mode = stage.screenMode;
             // pt clears the top status bar so it never sits on the shared screen.
-            const screenPad = 'p-2 pt-14 sm:pt-16';
+            const screenPad = 'p-2 pt-14';
             if (mode === 'screen-dual') {
               return (
                 <div className={`flex h-full flex-col gap-2 overflow-hidden ${screenPad}`}>
@@ -2884,17 +2906,17 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                 </div>
               );
             }
-            return <div className="h-full overflow-hidden p-2 pt-14 sm:pt-16"><ScreenShareView participant={screenSharer} /></div>;
+            return <div className="h-full overflow-hidden p-2 pt-14"><ScreenShareView participant={screenSharer} /></div>;
           }
 
           if (remoteParticipants.length === 0) {
             return (
-              <div className="flex items-center justify-center h-full p-2 sm:p-4">
-                <div className="relative w-full max-w-3xl">
+              <div className="h-full p-1 sm:p-2 pt-12 sm:pt-14">
+                <div className="relative h-full w-full">
                   {localParticipant ? (
-                    <ParticipantVideo participant={localParticipant} isLarge />
+                    <ParticipantVideo participant={localParticipant} fill contain />
                   ) : (
-                    <div className="aspect-video bg-gray-800 rounded-xl flex items-center justify-center">
+                    <div className="h-full bg-gray-800 rounded-xl flex items-center justify-center">
                       <Users className="h-12 w-12 text-white/40" />
                     </div>
                   )}
@@ -2911,7 +2933,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           // stacked on a phone held upright. Order is the host's, left to right.
           if (stage.kind === 'dual') {
             return (
-              <div className="flex flex-col h-full gap-2 p-1 sm:p-2 pt-12 sm:pt-16">
+              <div className="flex flex-col h-full gap-2 p-1 sm:p-2 pt-12 sm:pt-14">
                 <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-2 sm:grid-cols-2 sm:grid-rows-1 gap-2 place-items-center">
                   {mainParticipants.map(bigTile)}
                 </div>
@@ -2924,7 +2946,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           if (stage.kind === 'multi') {
             const cols = gridColumns(mainParticipants.length);
             return (
-              <div className="flex flex-col h-full gap-2 p-1 sm:p-2 pt-12 sm:pt-16">
+              <div className="flex flex-col h-full gap-2 p-1 sm:p-2 pt-12 sm:pt-14">
                 <div className={`flex-1 min-h-0 overflow-y-auto grid gap-2 place-items-center content-center ${
                   cols === 1 ? 'grid-cols-1' : cols === 2 ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3'
                 }`}>
@@ -2937,12 +2959,12 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
 
           // Speaker: one featured tile, the rest in a filmstrip.
           if (stage.kind === 'speaker' && featuredParticipant) {
-            const stripShown = stripPinned;
-            const thumbCount = cappedThumbnails.visible.length + cappedThumbnails.overflowCount + cappedThumbnails.prevCount;
             return (
               <div
-                className="relative flex flex-col h-full gap-2 p-1 sm:p-2 pt-12 sm:pt-16"
+                className="relative flex flex-col h-full gap-2 p-1 sm:p-2 pt-12 sm:pt-14"
               >
+                {/* Its own row above the speaker, never on top of them. */}
+                {stripPinned && filmstrip()}
                 <div className={`relative flex-1 ${fitCell}`}>
                   {/* Fills the stage at 16:9 (2026-11-08). The old max-w-3xl cap
                       (2026-09-22) predates tiles rendering through LiveKit's
@@ -2959,36 +2981,6 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                     {renderQualityBadge(featuredParticipant)}
                   </div>
                 </div>
-                {/* Participant strip overlays the top of the stage (not the
-                    bottom, where captions and the scripture verse sit) and
-                    fades out when idle unless pinned. */}
-                {thumbCount > 0 && (
-                  <>
-                    <div
-                      className={`absolute inset-x-1 sm:inset-x-2 top-12 sm:top-16 z-30 transition-all duration-300 ${stripShown ? 'opacity-100 translate-y-0' : 'pointer-events-none -translate-y-2 opacity-0'}`}
-                      aria-hidden={!stripShown}
-                    >
-                      <div className="rounded-xl bg-black/50 p-1 backdrop-blur-sm">
-                        {filmstrip()}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setStripPinned((v) => !v);
-                      }}
-                      aria-pressed={stripPinned}
-                      title={stripPinned ? t('dailyVideoCall', 'hideParticipants', 'Hide participants') : t('dailyVideoCall', 'showParticipants', 'Show participants')}
-                      className={`absolute left-1/2 z-30 -translate-x-1/2 flex items-center gap-1 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white shadow ring-1 ring-white/15 backdrop-blur-sm transition-all duration-300 hover:bg-black/80 ${stripShown ? 'top-[8.75rem] sm:top-[11.75rem]' : 'top-12 sm:top-16'}`}
-                    >
-                      <Users className="h-3.5 w-3.5" />
-                      {stripPinned
-                        ? <>{t('dailyVideoCall', 'hide', 'Hide')} <ChevronUp className="h-3.5 w-3.5" /></>
-                        : <>{thumbCount} <ChevronDown className="h-3.5 w-3.5" /></>}
-                    </button>
-                  </>
-                )}
               </div>
             );
           }
@@ -2999,7 +2991,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           const { visible, overflowCount, prevCount } = cappedThumbnails;
           const tileCount = visible.length + (overflowCount > 0 ? 1 : 0) + (prevCount > 0 ? 1 : 0);
           return (
-            <div className={`grid gap-1 sm:gap-2 p-1 sm:p-2 pt-12 sm:pt-16 h-full auto-rows-fr ${
+            <div className={`grid gap-1 sm:gap-2 p-1 sm:p-2 pt-12 sm:pt-14 h-full auto-rows-fr ${
               tileCount === 1 ? 'grid-cols-1' :
               tileCount <= 4 ? 'grid-cols-2' :
               'grid-cols-3'
@@ -3132,7 +3124,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
         {/* Top bar. Extra right padding reserves room for the wrapper's top-right
             Copy Link / End for All buttons so the meeting's own right controls
             (participant count · mini-player · fullscreen) don't sit under them. */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/70 to-transparent px-2 py-2 pr-36 sm:px-4 sm:py-4 sm:pr-96">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/70 to-transparent px-2 py-2 pr-36 sm:px-4 sm:pr-96">
           <div className="pointer-events-auto flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary" className="bg-green-500/20 text-green-400 border-green-500/30">
@@ -3225,10 +3217,27 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                   })}
                 </div>
               )}
-              <div className="flex items-center gap-2 text-white">
-                <Users className="h-4 w-4" />
-                <span>{participantCount}</span>
-              </div>
+              {/* In speaker view the people count also opens and closes the
+                  participant strip. */}
+              {canToggleStrip ? (
+                <button
+                  type="button"
+                  onClick={() => setStripPinned((v) => !v)}
+                  aria-pressed={stripPinned}
+                  aria-label={`${stripPinned ? t('dailyVideoCall', 'hideParticipants', 'Hide participants') : t('dailyVideoCall', 'showParticipants', 'Show participants')} (${participantCount})`}
+                  title={stripPinned ? t('dailyVideoCall', 'hideParticipants', 'Hide participants') : t('dailyVideoCall', 'showParticipants', 'Show participants')}
+                  className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-white ring-1 ring-white/15 transition-colors ${stripPinned ? 'bg-purple-600 hover:bg-purple-700' : 'bg-black/40 hover:bg-white/20'}`}
+                >
+                  <Users className="h-4 w-4" />
+                  <span>{participantCount}</span>
+                  {stripPinned ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                </button>
+              ) : (
+                <div className="flex items-center gap-2 text-white">
+                  <Users className="h-4 w-4" />
+                  <span>{participantCount}</span>
+                </div>
+              )}
               {/* Meeting Controls (2026-09-29) — Layout, Spotlight, Background and
                   Host Controls consolidated into one flyout instead of crowding the
                   bottom control bar; sits beside the parent page's own Copy Link /
@@ -3315,22 +3324,53 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           Leave; Screen share, Scripture, Record, the caller's extra buttons
           (unless they stand in for Chat) and the caller's secondaryControls (reactions, raise hand, speaker,
           translation, captions) sit in the "More" tray. From `sm` up the bar
-          shows everything inline, as before, with secondaryControls floating
-          just above it. */}
+          shows everything inline, as before, with secondaryControls beside
+          the main buttons. */}
       {!showControls && secondaryControls && (
         <div className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2">
           {secondaryControls}
         </div>
       )}
       {showControls && (
-        <div className={`relative bg-gray-900 border-t border-gray-800 px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 ${secondaryControls && !isPhone ? 'sm:pt-[4.25rem]' : ''}`}>
-          <div className={`flex items-start sm:items-center justify-center ${'gap-2 px-1'} sm:gap-6 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]`}>
+        <div ref={controlBarRef} data-call-bar className="relative shrink-0 bg-gray-900 border-t border-gray-800 px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pt-1 sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-center justify-center sm:flex-wrap sm:gap-x-6 sm:gap-y-1">
+            {/* The "More" tray on phones / the secondary buttons from `sm` up.
+                Always rendered at this same spot (only its classes change) so
+                the caller's stateful controls, e.g. the translation picker,
+                never remount when the window crosses the breakpoint. From `sm`
+                up they share ONE row with the main buttons (2026-12-23) so
+                the video gets the height; the pair wraps to two rows only
+                when the bar is too narrow. Kept outside the scrolling button
+                group so its pop-ups aren't clipped. */}
+            <div
+              id={moreTrayId}
+              role="group"
+              aria-label={t('dailyVideoCall', 'moreControls', 'More controls')}
+              onKeyDown={(e) => { if (e.key === 'Escape' && moreOpen) { e.stopPropagation(); setMoreOpen(false); } }}
+              className={isPhone
+                ? (moreOpen
+                    ? 'absolute inset-x-2 bottom-full z-40 mb-2 flex flex-wrap items-start justify-center gap-3 rounded-2xl bg-gray-900/95 p-3 shadow-2xl backdrop-blur-sm'
+                    : 'hidden')
+                : (secondaryControls ? 'relative z-40 flex shrink-0 items-center gap-2' : 'hidden')}
+            >
+              {isPhone && (
+                <>
+                  {screenShareButton}
+                  {showChatButton && extraControlButtons}
+                  {scriptureButton}
+                  {recordButton}
+                </>
+              )}
+              {secondaryControls}
+            </div>
+
+          <div className="flex min-w-0 max-w-full items-start justify-center gap-2 px-1 sm:gap-4 sm:pt-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {/* Mic toggle - controlled by Daily SDK via useDailyRoom */}
             <button
               type="button"
               onClick={toggleMic}
               aria-label={micLabel}
-              className="flex flex-col items-center gap-1 sm:gap-2 group shrink-0"
+              className="flex flex-col items-center gap-1 group shrink-0"
             >
               <div className={`
                 ${ctlCircle}
@@ -3352,7 +3392,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
               type="button"
               onClick={toggleCamera}
               aria-label={cameraLabel}
-              className="flex flex-col items-center gap-1 sm:gap-2 group shrink-0"
+              className="flex flex-col items-center gap-1 group shrink-0"
             >
               <div className={`
                 ${ctlCircle}
@@ -3386,7 +3426,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                 ? `${t('dailyVideoCall', 'chat', 'Chat')} (${chatMessages.length})`
                 : t('dailyVideoCall', 'chat', 'Chat')}
               aria-expanded={showChat}
-              className="flex flex-col items-center gap-1 sm:gap-2 group shrink-0"
+              className="flex flex-col items-center gap-1 group shrink-0"
             >
               <div className={`
                 ${ctlCircle}
@@ -3429,36 +3469,6 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
               </button>
             )}
 
-            {/* The "More" tray on phones / the floating secondary row from `sm`
-                up. Always rendered at this same spot (only its classes change)
-                so the caller's stateful controls — e.g. the translation picker —
-                never remount when the window crosses the breakpoint.
-                Absolutely positioned against the bar wrapper, so it neither
-                takes a slot in this row nor gets clipped by its overflow. From `sm` up
-                it is a row along the TOP of the control bar (2026-12-04), not
-                floating over the video where it covered participant tiles. */}
-            <div
-              id={moreTrayId}
-              role="group"
-              aria-label={t('dailyVideoCall', 'moreControls', 'More controls')}
-              onKeyDown={(e) => { if (e.key === 'Escape' && moreOpen) { e.stopPropagation(); setMoreOpen(false); } }}
-              className={isPhone
-                ? (moreOpen
-                    ? 'absolute inset-x-2 bottom-full z-40 mb-2 flex flex-wrap items-start justify-center gap-3 rounded-2xl bg-gray-900/95 p-3 shadow-2xl backdrop-blur-sm'
-                    : 'hidden')
-                : 'absolute top-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2'}
-            >
-              {isPhone && (
-                <>
-                  {screenShareButton}
-                  {showChatButton && extraControlButtons}
-                  {scriptureButton}
-                  {recordButton}
-                </>
-              )}
-              {secondaryControls}
-            </div>
-
             {/* End call button — host/co-host gets a choice (Leave vs End for
                 Everyone, real gap: a host stepping out had no way to leave
                 without ending it for everyone else); everyone else just
@@ -3469,7 +3479,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                   <button
                     type="button"
                     aria-label={t('dailyVideoCall', 'leaveOrEndMeeting', 'Leave or end meeting')}
-                    className="flex flex-col items-center gap-1 sm:gap-2 group shrink-0"
+                    className="flex flex-col items-center gap-1 group shrink-0"
                   >
                     <div className={`${ctlCircle} bg-red-600 hover:bg-red-700 text-white`}>
                       <PhoneOff className={ctlIcon} />
@@ -3504,7 +3514,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                 type="button"
                 onClick={() => handleEndCall()}
                 aria-label={t('dailyVideoCall', 'leave', 'Leave')}
-                className="flex flex-col items-center gap-1 sm:gap-2 group shrink-0"
+                className="flex flex-col items-center gap-1 group shrink-0"
               >
                 <div className={`${ctlCircle} bg-red-600 hover:bg-red-700 text-white`}>
                   <PhoneOff className={ctlIcon} />
@@ -3514,6 +3524,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                 </span>
               </button>
             )}
+          </div>
           </div>
         </div>
       )}

@@ -431,7 +431,8 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
   // Default spot (2026-11-21): bottom-center of the meeting, just above the
   // captions. With captions on, the card sits 8px above the captions box
   // (measured, since the box grows and shrinks with the lines in it); with
-  // captions off it takes the captions' own spot, bottom-28 / sm:bottom-[12.5rem] (raised 2026-12-04 with the taller control bar).
+  // captions off it takes the captions' own spot. Both sit above the control bar's measured height
+  // (--call-bar-h, set by DailyVideoCall).
   const scriptureBottom = useStackAbove(captionOverlay.ref, captionMode !== 'off', `${String(overlayRoot?.nodeName)}-${overlaysHidden}`);
 
   // Co-host approval flow (2026-11-21). A meeting co-host gets the Live
@@ -1116,7 +1117,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
           {displaySessionId && (
             <div
               ref={scriptureOverlay.ref}
-              className={`fixed left-1/2 z-[75] w-[94vw] sm:w-[85vw] md:w-[70vw] lg:max-w-3xl px-2 ${scriptureBottom == null ? 'bottom-28 sm:bottom-[12.5rem]' : ''}`}
+              className={`fixed left-1/2 z-[75] w-[94vw] sm:w-[85vw] md:w-[70vw] lg:max-w-3xl px-2 ${scriptureBottom == null ? 'bottom-[calc(var(--call-bar-h,5.25rem)+0.75rem)]' : ''}`}
               style={{ ...scriptureOverlay.style, ...(scriptureBottom != null ? { bottom: scriptureBottom } : {}) }}
             >
               <div
@@ -1140,7 +1141,7 @@ export const FloatingTranslationButton: React.FC<FloatingTranslationButtonProps>
           {captionMode !== 'off' && (
             <div
               ref={captionOverlay.ref}
-              className="fixed bottom-28 sm:bottom-[12.5rem] left-1/2 z-[75] w-[94vw] sm:w-[85vw] md:w-[70vw] lg:max-w-3xl px-2"
+              className="fixed bottom-[calc(var(--call-bar-h,5.25rem)+0.75rem)] left-1/2 z-[75] w-[94vw] sm:w-[85vw] md:w-[70vw] lg:max-w-3xl px-2"
               style={captionOverlay.style}
             >
               <div

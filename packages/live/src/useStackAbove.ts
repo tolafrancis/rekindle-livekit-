@@ -33,6 +33,10 @@ export function useStackAbove(
       if (el && typeof ResizeObserver !== 'undefined') {
         ro = new ResizeObserver(measure);
         ro.observe(el);
+        // The control bar can change height (one row or two) without a window
+        // resize, which moves this box's own `bottom`.
+        const bar = document.querySelector('[data-call-bar]');
+        if (bar) ro.observe(bar);
       }
     });
     window.addEventListener('resize', measure);

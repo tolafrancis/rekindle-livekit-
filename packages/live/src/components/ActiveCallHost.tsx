@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Maximize2, PhoneOff, GripVertical } from 'lucide-react';
 import { useActiveCall } from '../ActiveCallContext';
 
@@ -59,6 +59,18 @@ export const ActiveCallHost: React.FC = () => {
     (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
     drag.current = null;
   };
+
+  // The full-size meeting covers the whole page, so the page behind it must not
+  // keep its own scrollbar (it took width from the meeting and scrolled nothing
+  // visible). Restored when minimized or ended.
+  const coversPage = !!call && !minimized && !isSystemPiP;
+  useEffect(() => {
+    if (!coversPage) return;
+    const root = document.documentElement;
+    const prev = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => { root.style.overflow = prev; };
+  }, [coversPage]);
 
   if (!call) return null;
 

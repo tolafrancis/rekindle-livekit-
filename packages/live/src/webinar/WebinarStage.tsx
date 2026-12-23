@@ -256,14 +256,14 @@ export function WebinarStage({ webinar, userId, userName, role, onEnded, onLeave
   // showChatButton={false} comment above for why the built-in ones are
   // suppressed here). Each opens the Manage popover straight to its tab and
   // carries its own unread badge, matching the built-in Chat button's visual
-  // style exactly (w-12/16 circle, same badge shape) so they read as native
+  // style exactly (w-12 circle, same badge shape) so they read as native
   // controls, not a bolted-on extra.
   const controlBarButton = (
     key: string, icon: React.ReactNode, label: string, unread: number, active: boolean, onClick: () => void,
   ) => (
-    <button key={key} onClick={onClick} className="flex flex-col items-center gap-1 sm:gap-2 group shrink-0">
+    <button key={key} onClick={onClick} className="flex flex-col items-center gap-1 group shrink-0">
       <div className={`
-        relative w-12 h-12 sm:w-16 sm:h-16 rounded-full flex items-center justify-center
+        relative w-12 h-12 rounded-full flex items-center justify-center
         transition-all duration-200 transform group-hover:scale-105
         ${active ? 'bg-purple-600 hover:bg-purple-700 text-white' : 'bg-gray-700 hover:bg-gray-600 text-white'}
       `}>
@@ -281,15 +281,15 @@ export function WebinarStage({ webinar, userId, userName, role, onEnded, onLeave
   const extraControlButtons = isHost && (
     <>
       {webinar.enable_chat && controlBarButton(
-        'chat', <MessageSquare className="h-5 w-5 sm:h-7 sm:w-7" />, 'Chat', chatUnread,
+        'chat', <MessageSquare className="h-5 w-5 sm:h-6 sm:w-6" />, 'Chat', chatUnread,
         showRequests && activeManageTab === 'chat', () => openManageTab('chat'),
       )}
       {webinar.enable_qa && controlBarButton(
-        'qa', <HelpCircle className="h-5 w-5 sm:h-7 sm:w-7" />, 'Q&A', qa.pendingQuestions.length,
+        'qa', <HelpCircle className="h-5 w-5 sm:h-6 sm:w-6" />, 'Q&A', qa.pendingQuestions.length,
         showRequests && activeManageTab === 'qa', () => openManageTab('qa'),
       )}
       {webinar.enable_polls && controlBarButton(
-        'polls', <BarChart3 className="h-5 w-5 sm:h-7 sm:w-7" />, 'Polls', pollsUnread,
+        'polls', <BarChart3 className="h-5 w-5 sm:h-6 sm:w-6" />, 'Polls', pollsUnread,
         showRequests && activeManageTab === 'polls', () => openManageTab('polls'),
       )}
     </>
@@ -337,10 +337,47 @@ export function WebinarStage({ webinar, userId, userName, role, onEnded, onLeave
           showHostControlsButton={false}
           extraControlButtons={extraControlButtons}
           scriptureControl={callScripture}
+          // Was gated on (webinar.enable_captions || webinar.enable_translation)
+          // — that hid the button (Live Scripture included) entirely for any
+          // webinar that had both off. Neither flag is enforced server-side
+          // (start_webinar_captions_session only checks language_configs.
+          // is_public), so it was purely a client convenience toggle, not a
+          // real permission boundary — dropped it so Live Scripture is
+          // reachable independently of Captions/Translation here too
+          // (2026-09-28), matching MinistryInteractiveMeetings.tsx's own
+          // FloatingTranslationButton, which was already unconditional.
+          // In the control bar since 2026-12-23, not floating over the video.
+          secondaryControls={!isPiP && (callCaptionsBridge || callTranslation) ? (
+            <>
+              {callCaptionsBridge && (
+                <CaptionsButton
+                  enabled={captions.enabled}
+                  status={captions.status}
+                  size={captions.size}
+                  onToggle={captions.toggle}
+                  onSizeChange={captions.setSize}
+                />
+              )}
+              {callTranslation && (
+                <FloatingTranslationButton
+                  translation={callTranslation}
+                  ministryId={webinar.ministry_id}
+                  roomName={webinar.room_name}
+                  isHost={isHost}
+                  userId={userId}
+                  showCaptionsOption={false}
+                  captionsBridge={callCaptionsBridge}
+                  ccEnabled={captions.enabled}
+                  onScriptureStateChange={setCallScripture}
+                />
+              )}
+            </>
+          ) : undefined}
         />
 
         {!isPiP && captions.enabled && (
           <CaptionOverlay
+            bottomOffsetClassName="bottom-[calc(var(--call-bar-h,5.25rem)+0.75rem)]"
             lines={captions.lines}
             size={captions.size}
             placeholder={
@@ -349,42 +386,6 @@ export function WebinarStage({ webinar, userId, userName, role, onEnded, onLeave
                 : null
             }
           />
-        )}
-
-        {/* Was gated on (webinar.enable_captions || webinar.enable_translation)
-            — that hid the button (Live Scripture included) entirely for any
-            webinar that had both off. Neither flag is enforced server-side
-            (start_webinar_captions_session only checks language_configs.
-            is_public), so it was purely a client convenience toggle, not a
-            real permission boundary — dropped it so Live Scripture is
-            reachable independently of Captions/Translation here too
-            (2026-09-28), matching MinistryInteractiveMeetings.tsx's own
-            FloatingTranslationButton, which was already unconditional. */}
-        {!isPiP && (callCaptionsBridge || callTranslation) && (
-          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2">
-            {callCaptionsBridge && (
-              <CaptionsButton
-                enabled={captions.enabled}
-                status={captions.status}
-                size={captions.size}
-                onToggle={captions.toggle}
-                onSizeChange={captions.setSize}
-              />
-            )}
-            {callTranslation && (
-              <FloatingTranslationButton
-                translation={callTranslation}
-                ministryId={webinar.ministry_id}
-                roomName={webinar.room_name}
-                isHost={isHost}
-                userId={userId}
-                showCaptionsOption={false}
-                captionsBridge={callCaptionsBridge}
-                ccEnabled={captions.enabled}
-                onScriptureStateChange={setCallScripture}
-              />
-            )}
-          </div>
         )}
 
         {!isPiP && isBackstage && (
