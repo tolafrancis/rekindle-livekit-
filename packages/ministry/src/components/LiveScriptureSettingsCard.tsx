@@ -123,7 +123,10 @@ export const LiveScriptureSettingsCard: React.FC<{ ministryId: string }> = ({ mi
               if (n !== settings.display_seconds) update({ display_seconds: n });
             }}
           />
-          <p className="text-xs text-muted-foreground">0 keeps it up until you hide it or show the next verse.</p>
+          <p className="text-xs text-muted-foreground">
+            For a short verse. Longer passages stay up longer, about one more second per word, so people can finish reading.
+            0 keeps it up until you hide it or show the next verse.
+          </p>
         </div>
       </CardContent>
     </Card>

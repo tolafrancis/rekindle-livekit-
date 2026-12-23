@@ -239,14 +239,19 @@ const VerseCard: React.FC<{ verse: ScriptureEvent; onEdit?: (text: string) => Pr
           </div>
         </div>
       ) : (
-        <>
+        // A long passage scrolls inside the card instead of running off the top
+        // of the screen; dragging its text then scrolls rather than moves the card.
+        <div
+          className="max-h-[45vh] overflow-y-auto overscroll-contain"
+          onPointerDown={(e) => { if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight + 1) e.stopPropagation(); }}
+        >
           {verse.listener_text && (
             <p className="mt-1.5 text-lg sm:text-xl leading-snug font-medium text-white">{verse.listener_text}</p>
           )}
           <p className={verse.listener_text
             ? 'mt-2 text-sm sm:text-base leading-snug text-white/75'
             : 'mt-1.5 text-lg sm:text-xl leading-snug font-medium text-white'}>{verse.text}</p>
-        </>
+        </div>
       )}
       {verse.attribution && <p className="mt-2 text-[10px] leading-tight text-white/50">{verse.attribution}</p>}
       {onExtend && !editing && (
