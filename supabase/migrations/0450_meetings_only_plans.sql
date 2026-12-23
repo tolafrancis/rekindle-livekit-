@@ -7,7 +7,7 @@
 -- only sees Meetings + Settings.
 --
 -- This migration adds the two plans those workspaces buy:
---   * Meetings       $12 / NGN 8,000   — 150 people, 40 meeting h, 10 recording h kept 30 days
+--   * Meetings       $12 / NGN 8,000   — 100 people, 40 meeting h, 10 recording h kept 30 days
 --   * Meetings Pro   $19 / NGN 14,000  — 300 people, 60 meeting h, 20 recording h kept 90 days
 -- Prices decided by Tola 2026-12-23 (same as Starter / Starter + Large
 -- Meetings). The limits are plain columns: change them here or in Platform
@@ -55,9 +55,9 @@ insert into public.ministry_partner_plans (
   'meetings', 'Meetings', 'meetings', 0, 25,
   12, 120, 8000, 80000,
   5, 40, 0, 3,
-  150, null, null,
+  100, null, null,
   10, 30,
-  '["Meetings of up to 150 people","40 meeting hours / mo","10 recording hours / mo, kept 30 days","AI meeting notes","Live Scripture on screen","Recurring meetings with one link","Attendance reports (CSV and PDF)"]'::jsonb,
+  '["Meetings of up to 100 people","40 meeting hours / mo","10 recording hours / mo, kept 30 days","AI meeting notes","Live Scripture on screen","Recurring meetings with one link","Attendance reports (CSV and PDF)"]'::jsonb,
   '{"interactiveMeetings":true,"recordMeetings":true,"liveChannels":false,"webinars":false,"crmChannels":false,"broadcastMessaging":false,"branding":false,"manageTeam":false}'::jsonb,
   true, 10
 ),

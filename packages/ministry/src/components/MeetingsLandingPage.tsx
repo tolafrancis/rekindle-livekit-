@@ -27,7 +27,7 @@ const FEATURES: Array<{ icon: React.ElementType; title: string; body: string }> 
 
 // Shown until the plans load, and if they can't (same numbers as 0450).
 const FALLBACK_PLANS = [
-  { name: 'Meetings', price: 12, people: 150, hours: 40, extras: ['10 recording hours a month, kept 30 days', 'AI meeting notes', 'Live Scripture and captions'] },
+  { name: 'Meetings', price: 12, people: 100, hours: 40, extras: ['10 recording hours a month, kept 30 days', 'AI meeting notes', 'Live Scripture and captions'] },
   { name: 'Meetings Pro', price: 19, people: 300, hours: 60, extras: ['20 recording hours a month, kept 90 days', 'AI meeting notes', '10 hours of live captions a month'] },
 ];
 
