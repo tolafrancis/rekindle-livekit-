@@ -525,6 +525,20 @@ const EnhancedVideoCallWrapper = ({
         onBackgroundStateChange={setCallBackground}
         secondaryControls={!isPiP ? (
           <>
+            {/* Opens the AI notes panel. In the bar (2026-12-23) instead of
+                floating over the video, where it covered participants. */}
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => setShowAiPanel((v) => !v)}
+                aria-pressed={showAiPanel}
+                title={t('liveChannelInteractiveMeetings', 'aiFeatures', 'AI features')}
+                aria-label={t('liveChannelInteractiveMeetings', 'aiFeatures', 'AI features')}
+                className={`flex h-11 items-center gap-1.5 rounded-full px-3 text-sm shadow-lg transition-colors ${showAiPanel ? 'bg-purple-600 text-white' : 'bg-gray-900/70 text-white hover:bg-gray-800/80'}`}
+              >
+                <Sparkles className="h-5 w-5" /> {t('liveChannelInteractiveMeetings', 'ai', 'AI')}
+              </button>
+            )}
             {/* Background moved into DailyVideoCall's own Meeting Controls menu
                 (2026-09-29, top-right toolbar) — no longer a floating pill here. */}
             {callBackground && !callBackground.isNative && <FloatingSpeakerButton />}
@@ -565,7 +579,7 @@ const EnhancedVideoCallWrapper = ({
           mini-player, and while a side panel (chat / host controls) is open so the
           Copy Link / End buttons don't sit on top of it. */}
       {!isPiP && !panelOpen && (
-      <div className="absolute top-2 right-2 sm:top-4 sm:right-4 flex gap-1 sm:gap-2 z-50">
+      <div className="absolute top-2 right-2 sm:top-2.5 sm:right-4 flex gap-1 sm:gap-2 z-50">
         <Button
           onClick={async () => {
             const link = meetingJoinLink({ ...meeting, channel_id: channelId });
@@ -653,15 +667,6 @@ const EnhancedVideoCallWrapper = ({
                 onStateChange={(s) => setNotesActive(s === 'recording')}
               />
             </div>
-          {!showAiPanel && (
-            <button
-              onClick={() => setShowAiPanel(true)}
-              className="flex items-center gap-1.5 bg-gray-900/80 backdrop-blur-sm text-white rounded-full px-3 py-2 text-sm hover:bg-gray-800"
-              title={t('liveChannelInteractiveMeetings', 'aiFeatures', 'AI features')}
-            >
-              <Sparkles className="h-4 w-4" /> {t('liveChannelInteractiveMeetings', 'ai', 'AI')}
-            </button>
-          )}
         </div>
       )}
 

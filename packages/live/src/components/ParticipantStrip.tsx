@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 /**
- * The horizontal row of participant thumbnails under the main stage
+ * The horizontal row of participant thumbnails beside the main stage
  * (2026-12-04). It used to be a bare `overflow-x-auto` div with the scrollbar
  * hidden, so on a computer there was no way to reach the tiles past the right
  * edge (a mouse wheel scrolls vertically, and there was no scrollbar to drag).
@@ -11,6 +11,8 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
  *  - turns a vertical mouse-wheel / trackpad scroll into a sideways scroll,
  *  - can be dragged with the mouse,
  *  - shows left / right arrow buttons whenever there's more to see.
+ * Tiles are centred when they all fit (auto margins, which, unlike
+ * justify-center, don't cut off the first tile when they overflow).
  * `contain: inline-size` stops the row's full tile width leaking up as an
  * intrinsic width: an ancestor flex item without min-w-0 used to widen to fit
  * every tile, pushing the spotlit tile and control bar off-centre.
@@ -108,7 +110,7 @@ export function ParticipantStrip({
         onPointerCancel={endDrag}
         onPointerLeave={() => { if (drag.current) endDrag(); }}
         onClickCapture={onClickCapture}
-        className="flex h-full w-full gap-2 [contain:inline-size] overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-proximity [touch-action:pan-x] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>*]:snap-start"
+        className="flex h-full w-full gap-2 [contain:inline-size] overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-proximity [touch-action:pan-x] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>*]:snap-start [&>*:first-child]:ml-auto [&>*:last-child]:mr-auto"
       >
         {children}
       </div>
