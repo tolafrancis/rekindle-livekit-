@@ -5,7 +5,8 @@ import { VodPlayer } from '@rekindle/live/components/VodPlayer';
 import { RecordingRetentionBadge } from '@rekindle/live/components/RecordingRetentionBadge';
 import { RECORDING_RETENTION_DAYS } from '@rekindle/live/recordingRetention';
 import { WebinarTranscriptPanel } from '@rekindle/live/webinar/WebinarTranscriptPanel';
-import { Loader2, Video, Download, Clock } from 'lucide-react';
+import { Loader2, Video, Clock } from 'lucide-react';
+import { RecordingDownloadMenu } from '@rekindle/live/components/RecordingDownloadMenu';
 
 interface MeetingLike {
   id: string;
@@ -54,6 +55,8 @@ export const MinistryRecordingsTab: React.FC<{
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [active, setActive] = useState<LibraryItem | null>(null);
+  // Bumped to re-fetch quietly (audio still being prepared, or Try again).
+  const [refreshKey, setRefreshKey] = useState(0);
 
   // Any meeting recorded via LiveKit Egress may have recordings, keyed by its
   // own id (see getMeetingRecordings) — not by hls_playback_url/cf_live_input_uid,
@@ -64,7 +67,7 @@ export const MinistryRecordingsTab: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    if (refreshKey === 0) setLoading(true);
 
     Promise.all(
       sourceMeetings.map(async (m) => {
@@ -78,7 +81,7 @@ export const MinistryRecordingsTab: React.FC<{
           .flat()
           .sort((a, b) => new Date(b.created).getTime() - new Date(a.created).getTime());
         setItems(merged);
-        setActive(merged[0] || null);
+        setActive((prev) => merged.find((r) => r.uid === prev?.uid) || merged[0] || null);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -88,7 +91,14 @@ export const MinistryRecordingsTab: React.FC<{
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meetings.map((m) => `${m.id}:${m.enable_recording !== false}`).join(',')]);
+  }, [meetings.map((m) => `${m.id}:${m.enable_recording !== false}`).join(','), refreshKey]);
+
+  // While an MP3 is being made, check again every 30 seconds.
+  useEffect(() => {
+    if (!items.some((r) => r.audioStatus === 'pending')) return;
+    const t = setTimeout(() => setRefreshKey((k) => k + 1), 30_000);
+    return () => clearTimeout(t);
+  }, [items]);
 
   if (loading) {
     return (
@@ -140,17 +150,7 @@ export const MinistryRecordingsTab: React.FC<{
             </div>
             {(() => {
               const dl = active.download || muxDownloadUrl(active.hls, `${active.meetingTitle}-${new Date(active.created).toISOString().slice(0, 10)}`);
-              return dl ? (
-                <a
-                  href={dl}
-                  download
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-purple-700"
-                >
-                  <Download className="h-4 w-4" /> Download
-                </a>
-              ) : null;
+              return <RecordingDownloadMenu recording={active} videoUrl={dl} onChanged={() => setRefreshKey((k) => k + 1)} />;
             })()}
           </div>
           {/* Replay transcript (2026-09-23, captions pipeline review Phase 2

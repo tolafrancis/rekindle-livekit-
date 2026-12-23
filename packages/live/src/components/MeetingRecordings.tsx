@@ -5,7 +5,8 @@ import { muxDownloadUrl } from '../channelStreamControl';
 import { VodPlayer } from './VodPlayer';
 import { RecordingRetentionBadge } from './RecordingRetentionBadge';
 import { RECORDING_RETENTION_DAYS } from '../recordingRetention';
-import { Loader2, Video, Download } from 'lucide-react';
+import { Loader2, Video } from 'lucide-react';
+import { RecordingDownloadMenu } from './RecordingDownloadMenu';
 
 interface MeetingRecordingsProps {
   meetingId: string;
@@ -27,17 +28,26 @@ export const MeetingRecordings: React.FC<MeetingRecordingsProps> = ({ meetingId,
   const [loading, setLoading] = useState(false);
   const [recordings, setRecordings] = useState<MeetingRecording[]>([]);
   const [active, setActive] = useState<MeetingRecording | null>(null);
+  // Bumped to re-fetch quietly (audio still being prepared, or Try again).
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
+    if (refreshKey === 0) setLoading(true);
     getMeetingRecordings(meetingId)
       .then(list => {
         setRecordings(list);
-        setActive(list[0] || null);
+        setActive(prev => list.find(r => r.uid === prev?.uid) || list[0] || null);
       })
       .finally(() => setLoading(false));
-  }, [open, meetingId]);
+  }, [open, meetingId, refreshKey]);
+
+  // While an MP3 is being made, check again every 30 seconds.
+  useEffect(() => {
+    if (!open || !recordings.some(r => r.audioStatus === 'pending')) return;
+    const t = setTimeout(() => setRefreshKey(k => k + 1), 30_000);
+    return () => clearTimeout(t);
+  }, [open, recordings]);
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -79,17 +89,7 @@ export const MeetingRecordings: React.FC<MeetingRecordingsProps> = ({ meetingId,
               return (
                 <div className="flex items-center justify-between gap-3">
                   <RecordingRetentionBadge createdAt={active.created} kind="meeting" retentionDaysOverride={retentionDaysOverride} />
-                  {dl ? (
-                    <a
-                      href={dl}
-                      download
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-purple-700"
-                    >
-                      <Download className="h-4 w-4" /> Download recording
-                    </a>
-                  ) : null}
+                  <RecordingDownloadMenu recording={active} videoUrl={dl} onChanged={() => setRefreshKey(k => k + 1)} />
                 </div>
               );
             })()}

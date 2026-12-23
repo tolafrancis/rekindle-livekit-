@@ -28,6 +28,7 @@ const LandingPage = lazy(() => import("./pages/LandingPage"));
 const MetaWhatsAppCallback = lazy(() => import("./pages/MetaWhatsAppCallback"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const MeetingCodeRedirect = lazy(() => import("@rekindle/live/components/MeetingCodeRedirect"));
+const ListenPage = lazy(() => import("@rekindle/live/components/ListenPage"));
 const WebinarCodeRedirect = lazy(() => import("@rekindle/live/webinar/WebinarCodeRedirect"));
 const MinistryJoinLanding = lazy(() => import("@/components/registration/MinistryJoinLanding"));
 const MinistryKiosk = lazy(() => import("@/components/registration/MinistryKiosk"));
@@ -170,6 +171,9 @@ const App = () => {
                   {/* Public live-broadcast watch link (channel Share builds /channels/:id).
                       Renders LiveChannelViewer directly — guests can watch without signing in. */}
                   <Route path="/channels/:id" element={<ChannelWatchPage />} />
+
+                  {/* Recording audio (MP3) listen/download page, from "Share audio link" (0449). */}
+                  <Route path="/listen/:id" element={<ListenPage onSignUp={() => { window.location.href = '/'; }} onSignIn={() => { window.location.href = '/'; }} />} />
 
                   {/* Live Translation → Conversation invite links. Public — the guest needs no account. */}
                   <Route path="/conversation/:conversationId" element={<BilingualConversationJoinPage />} />
