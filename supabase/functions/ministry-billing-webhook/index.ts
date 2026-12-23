@@ -57,10 +57,14 @@ async function upsert(sub: {
   let storageLimitMb: number | null = null;
   let meetingHoursLimit: number | null = null;
   let broadcastHoursLimit: number | null = null;
+  // ReKindle Meetings plans (0450) carry capability flags that must land on
+  // ministry_subscriptions.features, or the -1 limits below would switch on
+  // the live channel and webinars. null = a ministry plan (no flags).
+  let planCapabilities: Record<string, boolean> | null = null;
   if (sub.plan) {
     const { data: planRow } = await db
       .from('ministry_partner_plans')
-      .select('max_members, storage_gb, meeting_hours_included, broadcast_hours_included')
+      .select('*')
       .eq('slug', sub.plan).maybeSingle();
     if (planRow) {
       const p = planRow as {
@@ -71,12 +75,26 @@ async function upsert(sub: {
       storageLimitMb = p.storage_gb != null ? p.storage_gb * 1024 : null;
       meetingHoursLimit = p.meeting_hours_included ?? null; // null = unlimited
       broadcastHoursLimit = p.broadcast_hours_included ?? null;
+      const caps = (planRow as { capabilities?: unknown }).capabilities;
+      planCapabilities = caps && typeof caps === 'object' ? caps as Record<string, boolean> : null;
     }
   }
 
   const { data: existing } = await db
-    .from('ministry_subscriptions').select('id')
+    .from('ministry_subscriptions').select('id, plan_type, features')
     .eq('ministry_id', sub.ministryId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+
+  // features: a meetings plan writes its flags over whatever was there; a
+  // ministry plan replacing a meetings plan clears those flags again (so an
+  // upgrade really unlocks the channel/webinars), and otherwise any
+  // admin-set override is left alone.
+  const wasMeetingsPlan = ['meetings', 'meetings_pro'].includes((existing as { plan_type?: string } | null)?.plan_type ?? '');
+  let featuresUpdate: Record<string, unknown> | undefined;
+  if (sub.plan && planCapabilities) {
+    featuresUpdate = { ...((existing as { features?: Record<string, unknown> } | null)?.features ?? {}), ...planCapabilities };
+  } else if (sub.plan && wasMeetingsPlan) {
+    featuresUpdate = {};
+  }
 
   const row: Record<string, unknown> = {
     ministry_id: sub.ministryId,
@@ -89,6 +107,7 @@ async function upsert(sub: {
     ...(sub.plan ? { broadcast_limit: -1, video_minutes_limit: -1 } : {}),
     ...(sub.plan ? { storage_limit_mb: storageLimitMb, meeting_hours_limit: meetingHoursLimit, broadcast_hours_limit: broadcastHoursLimit } : {}),
     ...(sub.plan === 'ministry_plus' ? { white_label_enabled: true, priority_support: true } : {}),
+    ...(featuresUpdate !== undefined ? { features: featuresUpdate } : {}),
     ...(sub.country ? { country: sub.country } : {}),
     payment_provider: sub.provider,
     ...(sub.periodEnd !== undefined ? { current_period_end: sub.periodEnd } : {}),

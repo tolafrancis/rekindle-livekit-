@@ -407,6 +407,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onSignUp, appContex
               </ul>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 24 }}>
                 <a className="rk-btn rk-btn-primary" href={`${MINISTRY_APP_URL}/for-churches`}>{t('landing', 'minCtaNew', "See how it works for churches")}</a>
+                <a className="rk-btn rk-btn-outline" href={`${MINISTRY_APP_URL}/meetings`}>{t('landing', 'meetingsOnlyCta', "Just need meetings?")}</a>
                 {appContext === 'ministry' ? (
                   <a className="rk-btn rk-btn-outline" href={CONSUMER_APP_URL}>{t('landing', 'indivNotMinistryCtaShort', "Not part of a ministry?")}</a>
                 ) : (
@@ -524,7 +525,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onSignUp, appContex
                 { heading: t('landing', 'footPlatform', "Platform"), links: [[t('landing', 'navFeatures', "Features"), '#features'], [t('landing', 'navPartner', "Partner"), '#pricing'], [t('landing', 'navFaq', "FAQ"), '#faq']] },
                 // Public pages on the individual app, linked from both domains so
                 // search engines find them.
-                { heading: t('landing', 'footResources', "Resources"), links: [[t('landing', 'footDevotionals', "Daily devotionals"), `${CONSUMER_APP_URL}/devotionals`], [t('landing', 'footPrayers', "Prayer points"), `${CONSUMER_APP_URL}/prayers`], [t('landing', 'footGuide', "The Rekindle Guide"), `${CONSUMER_APP_URL}/guide`], [t('landing', 'footFaqPage', "Help & FAQ"), `${CONSUMER_APP_URL}/faq`], [t('landing', 'footForChurches', "For churches"), 'https://rekindlebc.com/for-churches']] },
+                { heading: t('landing', 'footResources', "Resources"), links: [[t('landing', 'footDevotionals', "Daily devotionals"), `${CONSUMER_APP_URL}/devotionals`], [t('landing', 'footPrayers', "Prayer points"), `${CONSUMER_APP_URL}/prayers`], [t('landing', 'footGuide', "The Rekindle Guide"), `${CONSUMER_APP_URL}/guide`], [t('landing', 'footFaqPage', "Help & FAQ"), `${CONSUMER_APP_URL}/faq`], [t('landing', 'footForChurches', "For churches"), 'https://rekindlebc.com/for-churches'], [t('landing', 'footMeetings', "ReKindle Meetings"), 'https://rekindlebc.com/meetings']] },
                 ...(hasStoreLinks ? [{ heading: t('landing', 'footApps', "Get the apps"), links: appCards.map(a => [a.name, a.play || a.apple || a.windows || a.mac]) }] : []),
                 { heading: t('landing', 'footLegal', "Legal"), links: [[t('landing', 'footTerms', "Terms of Service"), `${legalBaseUrl}/terms`], [t('landing', 'footPrivacy', "Privacy Policy"), `${legalBaseUrl}/privacy`], [t('landing', 'footRefund', "Refund Policy"), 'mailto:legal@rekindlebc.com?subject=Refund Request']] },
                 { heading: t('landing', 'footContact', "Contact"), links: [['hello@rekindlebc.com', 'mailto:hello@rekindlebc.com'], ['support@rekindlebc.com', 'mailto:support@rekindlebc.com']] },

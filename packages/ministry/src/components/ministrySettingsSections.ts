@@ -92,7 +92,14 @@ const UK_ONLY_TOOLS = new Set(['gift-aid-settings']);
 export const toolsForSection = (
   section: SettingsSectionId,
   countryCode: string | null | undefined,
+  meetingsOnly = false,
 ): Array<{ id: string; label: string }> => {
+  // A ReKindle Meetings workspace has just its profile and its plan.
+  if (meetingsOnly) {
+    if (section === 'profile') return [{ id: 'profile', label: 'Profile' }];
+    if (section === 'finance') return [{ id: 'billing', label: 'Plan & billing' }];
+    return [];
+  }
   const tools = SECTION_TOOLS[section] ?? [];
   return isUkCountryCode(countryCode) ? tools : tools.filter((tool) => !UK_ONLY_TOOLS.has(tool.id));
 };

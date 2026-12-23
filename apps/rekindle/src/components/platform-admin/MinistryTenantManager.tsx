@@ -83,7 +83,7 @@ interface AdminMember {
   user_phone: string | null;
 }
 
-const SUBSCRIPTION_PLAN_TYPES = ['starter', 'growth_partner', 'ministry_partner', 'ministry_plus'] as const;
+const SUBSCRIPTION_PLAN_TYPES = ['starter', 'growth_partner', 'ministry_partner', 'ministry_plus', 'meetings', 'meetings_pro'] as const;
 
 interface MinistryTenantManagerProps {
   onUpdate: () => void;
