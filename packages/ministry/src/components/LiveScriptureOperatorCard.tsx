@@ -88,7 +88,7 @@ const Inner: React.FC<{ ministryId: string; sessions: ScriptureSessionOption[] }
         fetchListenerPassage(targetLanguage, reference).catch(() => null),
       ]);
       const label = preferred_version === 'KJV' ? 'KJV' : preferred_version_label || passage.versionLabel;
-      const { error: insertError } = await supabase.from('translation_scripture_events').insert({
+      const { data: saved, error: insertError } = await supabase.from('translation_scripture_events').insert({
         session_id: target,
         ministry_id: ministryId, // overwritten from the session by the DB trigger
         status: 'shown',
@@ -101,9 +101,13 @@ const Inner: React.FC<{ ministryId: string; sessions: ScriptureSessionOption[] }
         listener_text: listener?.text ?? null,
         listener_version: listener?.versionLabel ?? null,
         listener_language: listener?.language ?? null,
-      });
+      }).select('display_seconds, created_at').maybeSingle();
       if (insertError) throw insertError;
-      setOnScreen({ reference, versionLabel: label, until: untilFor(Date.now(), display_seconds) });
+      // The database gives long passages more time (migration 0451), so go by
+      // the saved row. No row = a repeat of the verse already up: keep as is.
+      if (saved) {
+        setOnScreen({ reference, versionLabel: label, until: untilFor(new Date(saved.created_at).getTime(), saved.display_seconds) });
+      }
     } catch (err: any) {
       console.warn('[LiveScripture] show failed:', err);
       setError({ message: 'Scripture unavailable', retry: reference });
