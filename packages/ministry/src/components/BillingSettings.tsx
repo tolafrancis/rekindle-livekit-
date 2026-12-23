@@ -37,6 +37,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@rekindle/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@rekindle/ui/select';
 import { MemberLimitMeter } from './MemberLimitMeter';
 import { toast } from '@rekindle/ui/use-toast';
+import { SwitchToMeetingsOnlyCard } from './SwitchToMeetingsOnlyCard';
 import { setWorkspaceType } from './meetingsWorkspace';
 
 // Ministry Partner subscription flow. Region-routed: Nigeria pays via Paystack
@@ -593,6 +594,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
           </CardContent>
         </Card>
       )}
+      {!isMeetingsWorkspace && currentMinistryId && <SwitchToMeetingsOnlyCard ministryId={currentMinistryId} onPaidPlan={isPaid} />}
       {!isMeetingsWorkspace && webinarAddons.length > 0 && (
         <Card id="bigger-webinars" className="border-purple-200 bg-purple-50/40">
           <CardHeader>
