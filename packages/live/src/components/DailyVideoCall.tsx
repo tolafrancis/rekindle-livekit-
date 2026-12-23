@@ -1599,9 +1599,11 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           await startRecording();
           setIsRecordingActive(true);
           setRecordingStatus('recording');
-        } catch {
+        } catch (err) {
           setRecordingStatus('error');
-          toast({ title: t('dailyVideoCall', 'failedToStartRecording', 'Failed to start recording'), variant: 'destructive' });
+          // Show the server's reason (e.g. no recording hours left, 0448).
+          const reason = err instanceof Error && err.message && err.message !== 'Request failed' && !err.message.includes('non-2xx') ? err.message : undefined;
+          toast({ title: t('dailyVideoCall', 'failedToStartRecording', 'Failed to start recording'), description: reason, variant: 'destructive' });
         }
       }
       return;

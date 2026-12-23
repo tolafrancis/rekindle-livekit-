@@ -169,6 +169,31 @@ async function checkMinistryCanRecord(
   return { allowed: true };
 }
 
+// Meeting recording per plan (0448, 2026-12-17): free ministries can't
+// record; paid plans get recording_hours_included per month plus any
+// '+10 recording hours' add-ons. Only the record button in a meeting is
+// metered here; webinar/channel recordings use broadcast hours above.
+async function checkMeetingRecordingAllowance(
+  admin: ReturnType<typeof createClient>,
+  ministryId: string,
+): Promise<{ allowed: boolean; reason?: string }> {
+  const { data, error } = await admin.rpc('get_ministry_recording_status', { p_ministry_id: ministryId });
+  // A failed lookup never blocks a paying ministry's recording.
+  if (error) {
+    console.error('[livekit-egress] recording status lookup failed, allowing:', error);
+    return { allowed: true };
+  }
+  const s = (data as { on_paid_plan?: boolean; recording_hours_left?: number | string | null }[] | null)?.[0];
+  if (!s) return { allowed: true };
+  if (!s.on_paid_plan) {
+    return { allowed: false, reason: 'Meeting recording is on paid plans, from Starter up. Upgrade in Settings > Billing to record.' };
+  }
+  if (Number(s.recording_hours_left ?? 0) <= 0) {
+    return { allowed: false, reason: "This ministry has used this month's recording hours. Add +10 recording hours in Settings > Billing, or wait until next month." };
+  }
+  return { allowed: true };
+}
+
 // Track Composite Egress (channel broadcasts, see start-hls below) needs the
 // host's track SIDs to already exist server-side at the moment it's called —
 // unlike Room Composite it never picks up a track published after it starts.
@@ -693,6 +718,10 @@ serve(async (req) => {
       if (startMinistryId) {
         const gate = await checkMinistryCanRecord(admin, startMinistryId, isChannelBroadcast || isWebinar ? 'broadcast' : 'meeting');
         if (!gate.allowed) return json({ error: gate.reason }, 403);
+        if (recordingKind === 'meeting') {
+          const allowance = await checkMeetingRecordingAllowance(admin, startMinistryId);
+          if (!allowance.allowed) return json({ error: allowance.reason, code: 'recording_not_allowed' }, 403);
+        }
       }
 
       // Idempotent: a double-click or a retry after a lost response must not

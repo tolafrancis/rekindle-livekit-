@@ -27,6 +27,7 @@ import {
   parseSlashCommand,
 } from '@rekindle/features/meetingAIEngine';
 import { useMeetingNotes } from '@rekindle/features/useMeetingNotes';
+import { fetchMinistryRecordingStatus } from '@rekindle/features/ministryBilling';
 import MeetingInsightsPanel from './MeetingInsightsPanel';
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -140,7 +141,16 @@ const MeetingRecordingPanel: React.FC<MeetingRecordingPanelProps> = ({
     };
   }, [recordingState]);
 
-  const handleStartRecording = useCallback(() => {
+  const handleStartRecording = useCallback(async () => {
+    // Free plans get 2 AI-noted meetings a month (0448). Paid plans: no limit.
+    // A status that can't be read (not a ministry leader) never blocks.
+    if (ministryId) {
+      const status = await fetchMinistryRecordingStatus(ministryId);
+      if (status && status.aiNotesLimit != null && status.aiNotesUsed >= status.aiNotesLimit) {
+        toast.error(`Free plans include AI notes for ${status.aiNotesLimit} meetings a month, and this month's are used. Upgrade in Settings > Billing for unlimited AI notes.`);
+        return;
+      }
+    }
     const now = Date.now();
     setSessionStartTime(now);
     setElapsedSeconds(0);
@@ -149,7 +159,7 @@ const MeetingRecordingPanel: React.FC<MeetingRecordingPanelProps> = ({
     // Tells EVERY participant's browser to start transcribing its own mic (Option A).
     notes.startNotes();
     toast.success('AI notes started — everyone is being transcribed');
-  }, [notes]);
+  }, [notes, ministryId]);
 
   const handleStopRecording = useCallback(async () => {
     setRecordingState('stopped');

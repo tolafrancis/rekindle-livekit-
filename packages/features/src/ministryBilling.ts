@@ -391,21 +391,67 @@ export async function fetchMinistryAddons(ministryId: string): Promise<{ addons:
 }
 
 /**
- * A ministry's effective recording-retention override for RecordingRetentionBadge
- * (see BillingSettings.tsx, where storage_pack ministries set this):
- *   - undefined: no active storage_pack — badge should use its fixed kind default.
- *   - null:      storage_pack, retention set to "Never delete".
- *   - number:    storage_pack, custom day count.
+ * A ministry's effective recording-retention override for RecordingRetentionBadge:
+ *   - undefined: use the badge's fixed kind default (free tier, 7/30 days).
+ *   - null:      kept until deleted (storage pack "Never delete", or Ministry Plus).
+ *   - number:    a day count (storage pack setting, or the plan's own days, 0448).
+ * Same rules as ministry-retention-sweep's recordingRetention. Broadcast
+ * recordings never drop below their 30-day default.
  */
-export async function getEffectiveRecordingRetentionDays(ministryId: string): Promise<number | null | undefined> {
+export async function getEffectiveRecordingRetentionDays(
+  ministryId: string,
+  kind: 'meeting' | 'broadcast' = 'meeting',
+): Promise<number | null | undefined> {
   const { addons } = await fetchMinistryAddons(ministryId);
-  if (!addons.some((a) => a.addonType === 'storage_pack')) return undefined;
-  const { data } = await supabase
-    .from('ministry_groups')
-    .select('recording_retention_days')
-    .eq('id', ministryId)
-    .maybeSingle();
-  return (data as { recording_retention_days: number | null } | null)?.recording_retention_days ?? null;
+  if (addons.some((a) => a.addonType === 'storage_pack')) {
+    const { data } = await supabase
+      .from('ministry_groups')
+      .select('recording_retention_days')
+      .eq('id', ministryId)
+      .maybeSingle();
+    return (data as { recording_retention_days: number | null } | null)?.recording_retention_days ?? null;
+  }
+  const { data: sub } = await supabase.from('ministry_subscriptions').select('plan_type')
+    .eq('ministry_id', ministryId).eq('status', 'active')
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const slug = (sub as { plan_type?: string } | null)?.plan_type;
+  if (!slug) return undefined;
+  const { data: plan } = await supabase.from('ministry_partner_plans')
+    .select('recording_retention_days').eq('slug', slug).maybeSingle();
+  if (!plan) return undefined;
+  const days = (plan as { recording_retention_days: number | null }).recording_retention_days;
+  if (days == null) return null;
+  return kind === 'broadcast' ? Math.max(days, 30) : days;
+}
+
+/** Meeting recording hours and AI notes for this month (0448). */
+export interface MinistryRecordingStatus {
+  onPaidPlan: boolean;
+  hoursIncluded: number;
+  hoursAddon: number;
+  hoursUsed: number;
+  hoursLeft: number;
+  retentionDays: number | null;
+  aiNotesUsed: number;
+  /** null = unlimited (paid plans). */
+  aiNotesLimit: number | null;
+}
+
+/** null when it can't be read (e.g. the caller isn't a ministry leader). */
+export async function fetchMinistryRecordingStatus(ministryId: string): Promise<MinistryRecordingStatus | null> {
+  const { data, error } = await supabase.rpc('get_ministry_recording_status', { p_ministry_id: ministryId });
+  const r = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+  if (error || !r) return null;
+  return {
+    onPaidPlan: !!r.on_paid_plan,
+    hoursIncluded: Number(r.recording_hours_included ?? 0),
+    hoursAddon: Number(r.recording_hours_addon ?? 0),
+    hoursUsed: Number(r.recording_hours_used ?? 0),
+    hoursLeft: Number(r.recording_hours_left ?? 0),
+    retentionDays: r.recording_retention_days == null ? null : Number(r.recording_retention_days),
+    aiNotesUsed: Number(r.ai_notes_used ?? 0),
+    aiNotesLimit: r.ai_notes_limit == null ? null : Number(r.ai_notes_limit),
+  };
 }
 
 /**
