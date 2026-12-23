@@ -1044,7 +1044,7 @@ export const CreateMeetingModal = ({ isOpen, onClose, onSuccess, ministryId, mee
   // True when this ministry has no paid plan and is on the free "Free
   // Ministry Meetings" allowance instead — drives clamping and copy.
   const [isFreeTier, setIsFreeTier] = useState(false);
-  // Recording is the AI note taker on Growth Partner and up (caps.recordMeetings).
+  // Meeting recording: paid plans, Starter up (caps.recordMeetings); hours per plan (0448).
   const [canRecord, setCanRecord] = useState(false);
 
   const [formData, setFormData] = useState<CreateMeetingFormData>({
@@ -1634,7 +1634,7 @@ export const CreateMeetingModal = ({ isOpen, onClose, onSuccess, ministryId, mee
                 <p className="text-xs text-gray-500">
                   {canRecord
                     ? t('ministryInteractiveMeetings', 'enableRecordingDesc', 'Record meeting for later playback')
-                    : t('ministryInteractiveMeetings', 'recordingNeedsGrowth', 'Recording and the AI note taker are on Growth Partner and above')}
+                    : t('ministryInteractiveMeetings', 'recordingNeedsGrowth', 'Recording is on paid plans, from Starter up. The AI note taker gives free plans 2 meetings a month.')}
                 </p>
               </div>
               <Switch
@@ -2121,7 +2121,7 @@ export const MinistryInteractiveMeetings = ({ ministryId }: { ministryId: string
       return;
     }
     if (enabled && !canRecord) {
-      toast.error(t('ministryInteractiveMeetings', 'recordingNeedsGrowth', 'Recording and the AI note taker are on Growth Partner and above'));
+      toast.error(t('ministryInteractiveMeetings', 'recordingNeedsGrowth', 'Recording is on paid plans, from Starter up. The AI note taker gives free plans 2 meetings a month.'));
       return;
     }
     setRecordingBusyId(meeting.id);

@@ -870,7 +870,7 @@ const CreateMeetingModal = ({ isOpen, onClose, onSuccess, channelId, ministryId,
 
           if (formData.enable_recording && !entitlements.caps.recordMeetings) {
             setFormData(prev => ({ ...prev, enable_recording: false }));
-            toast.warning(t('liveChannelInteractiveMeetings', 'recordingRequiresGrowth', 'Recording and the AI note taker are on Growth Partner and above'));
+            toast.warning(t('liveChannelInteractiveMeetings', 'recordingRequiresGrowth', 'Recording is on paid plans, from Starter up. The AI note taker gives free plans 2 meetings a month.'));
           }
           return;
         }

@@ -54,6 +54,7 @@ function catalogRowLabel(addonType: string, unitGb: number | null, unitMembers: 
   if (addonType === 'participant_block') return `+${unitParticipants ?? 0} participants`;
   if (addonType === 'large_audience') return `Webinars up to ${(unitParticipants ?? 500).toLocaleString('en-US')}, meetings up to 300`;
   if (addonType === 'large_meetings') return 'Large Meetings: meetings up to 300';
+  if (addonType === 'recording_hours') return `+${unitHours ?? 10} recording hours / month`;
   return 'Gift Aid claims & HMRC submission';
 }
 

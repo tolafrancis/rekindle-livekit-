@@ -105,7 +105,7 @@ export const MLiveChannel: React.FC<MLiveChannelProps> = ({
 
   useEffect(() => {
     if (!ministryId) return;
-    getEffectiveRecordingRetentionDays(ministryId).then(setRetentionDaysOverride);
+    getEffectiveRecordingRetentionDays(ministryId, 'broadcast').then(setRetentionDaysOverride);
   }, [ministryId]);
   // Nested inside MinistrySpace — the hook's state-merge composes with the parent
   // tab history so Back steps through these tabs then back out to MinistrySpace.
