@@ -1,3 +1,4 @@
+import type { RecordingAudioFields } from './recordingAudio';
 import { supabase } from '@rekindle/supabase';
 
 // Live-channel streaming, backed by self-hosted LiveKit (Ingress + Egress).
@@ -90,7 +91,7 @@ export async function reprovisionChannelStream(channelId: string, record: boolea
   return provisionChannelStream(channelId, record);
 }
 
-export interface ChannelRecording {
+export interface ChannelRecording extends RecordingAudioFields {
   uid: string;
   created: string;
   duration: number;

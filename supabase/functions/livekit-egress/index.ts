@@ -250,6 +250,59 @@ async function isDbHost(admin: ReturnType<typeof createClient>, userId: string, 
   return false;
 }
 
+// The signed-in caller's user id, or null (anon key / no token).
+async function callerId(req: Request, sbUrl: string, sbAnon: string): Promise<string | null> {
+  const auth = req.headers.get('Authorization') ?? '';
+  if (!auth) return null;
+  try {
+    const userClient = createClient(sbUrl, sbAnon, { global: { headers: { Authorization: auth } } });
+    const { data: { user } } = await userClient.auth.getUser();
+    return user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// MP3 audio of a recording (0449). recording_audio_access() is the rule:
+// 'leader' (host, ministry managers, webinar managers, channel owner),
+// 'yes' (signed-in viewer, host switched "Let attendees download the audio"
+// on), 'signin' (switch on, not signed in) or 'no'.
+type AudioAccess = 'leader' | 'yes' | 'signin' | 'no';
+interface AudioAccessRow {
+  access: AudioAccess;
+  title: string;
+  source_table: string | null;
+  source_id: string | null;
+  allow_download: boolean;
+}
+async function audioAccessFor(
+  admin: ReturnType<typeof createClient>,
+  recordingId: string,
+  userId: string | null,
+): Promise<AudioAccessRow | null> {
+  const { data, error } = await admin.rpc('recording_audio_access', { p_recording_id: recordingId, p_user_id: userId });
+  if (error) {
+    console.error('[livekit-egress] recording_audio_access failed:', error);
+    return null;
+  }
+  const row = (data as AudioAccessRow[] | null)?.[0];
+  return row ?? null;
+}
+
+// The audio fields a caller may see on one recording row.
+function audioFields(r: any, row: AudioAccessRow | null) {
+  const access = row?.access ?? null;
+  const allowed = access === 'leader' || access === 'yes';
+  return {
+    // Leaders see and flip "Let attendees download the audio" (null = no switch).
+    audioAllowAttendees: access === 'leader' && row?.source_table ? !!row.allow_download : null,
+    audio: allowed && r.audio_status === 'ready' ? r.audio_url ?? null : null,
+    // pending/processing show "Preparing audio"; failed shows Try again to leaders.
+    audioStatus: allowed ? (r.audio_status === 'processing' ? 'pending' : r.audio_status ?? null) : null,
+    audioAccess: access ?? 'no',
+  };
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -326,6 +379,13 @@ serve(async (req) => {
         }
       }
 
+      // Audio (0449): who may download it depends on the caller.
+      const audioCaller = await callerId(req, SB_URL!, SB_ANON!);
+      const accessById = new Map<string, AudioAccessRow | null>();
+      await Promise.all(rows.map(async (r: any) => {
+        accessById.set(r.id, await audioAccessFor(admin, r.id, audioCaller));
+      }));
+
       const recordings = rows.map((r: any) => ({
         uid: r.id,
         created: r.started_at,
@@ -337,8 +397,62 @@ serve(async (req) => {
         // button rather than hand back the .m3u8 playlist, which isn't a
         // downloadable file and just opens the browser's raw HLS handling.
         download: r.download_url ?? null,
+        ...audioFields(r, accessById.get(r.id) ?? null),
       }));
       return json({ recordings });
+    }
+
+    // Listen page (/listen/<recording id>, 0449): one recording's audio, by
+    // the same rule. Signed-out callers get audioAccess 'signin' when the
+    // host allows attendees, so the page can ask them to sign up.
+    if (action === 'get-audio') {
+      if (!body.recordingId) return json({ error: 'recordingId required' }, 400);
+      const caller = await callerId(req, SB_URL!, SB_ANON!);
+      const result = await audioAccessFor(admin, body.recordingId, caller);
+      if (!result) return json({ error: 'Recording not found' }, 404);
+      const { data: r } = await admin.from('livekit_recordings')
+        .select('id, started_at, duration_seconds, audio_url, audio_status, status')
+        .eq('id', body.recordingId).maybeSingle();
+      if (!r || (r as any).status === 'failed') return json({ error: 'Recording not found' }, 404);
+      return json({
+        recording: {
+          uid: (r as any).id,
+          title: result.title,
+          created: (r as any).started_at,
+          duration: (r as any).duration_seconds ?? 0,
+          ...audioFields(r, result),
+        },
+      });
+    }
+
+    // Leaders: "Let attendees download the audio" on the meeting, webinar or
+    // channel this recording belongs to (covers all its recordings).
+    if (action === 'set-audio-download') {
+      if (!body.recordingId) return json({ error: 'recordingId required' }, 400);
+      const caller = await callerId(req, SB_URL!, SB_ANON!);
+      if (!caller) return json({ error: 'Unauthorized' }, 401);
+      const result = await audioAccessFor(admin, body.recordingId, caller);
+      if (result?.access !== 'leader') return json({ error: 'Only the host or a ministry leader can do this' }, 403);
+      const table = result.source_table;
+      if (!table || !['ministry_video_meetings', 'live_channel_video_meetings', 'ministry_webinars', 'live_channels'].includes(table) || !result.source_id) {
+        return json({ error: 'This recording has no audio download setting' }, 400);
+      }
+      const { error: updErr } = await admin.from(table).update({ allow_audio_download: !!body.allow }).eq('id', result.source_id);
+      if (updErr) return json({ error: updErr.message }, 500);
+      return json({ ok: true, allow: !!body.allow });
+    }
+
+    // Leaders: queue a failed MP3 again (the VPS audio worker picks it up).
+    if (action === 'retry-audio') {
+      if (!body.recordingId) return json({ error: 'recordingId required' }, 400);
+      const caller = await callerId(req, SB_URL!, SB_ANON!);
+      if (!caller) return json({ error: 'Unauthorized' }, 401);
+      const result = await audioAccessFor(admin, body.recordingId, caller);
+      if (result?.access !== 'leader') return json({ error: 'Only the host or a ministry leader can do this' }, 403);
+      await admin.from('livekit_recordings')
+        .update({ audio_status: 'pending', audio_attempts: 0, audio_error: null, audio_claimed_at: null })
+        .eq('id', body.recordingId).eq('audio_status', 'failed');
+      return json({ ok: true });
     }
 
     // Host/admin self-service webinar deletion (2026-09-23, real request —

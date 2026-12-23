@@ -1,3 +1,4 @@
+import type { RecordingAudioFields } from './recordingAudio';
 import { supabase, supabaseUrl, supabaseAnonKey } from '@rekindle/supabase';
 
 // ============================================================
@@ -85,7 +86,7 @@ export function deleteMeetingStream(_meetingId: string): Promise<StreamProvision
   return Promise.resolve(null);
 }
 
-export interface MeetingRecording {
+export interface MeetingRecording extends RecordingAudioFields {
   uid: string;
   created: string;
   duration: number;

@@ -36,6 +36,7 @@ import { Toaster } from '@rekindle/ui/toaster';
 import { ConfirmDialogHost } from '@rekindle/ui/confirm-dialog';
 import { ChannelWatchPage } from '@rekindle/live/components/ChannelWatchPage';
 import { MeetingJoinPage } from '@rekindle/live/components/MeetingJoinPage';
+import { ListenPage } from '@rekindle/live/components/ListenPage';
 import { MeetingCodeRedirect } from '@rekindle/live/components/MeetingCodeRedirect';
 import { WebinarCodeRedirect } from '@rekindle/live/webinar/WebinarCodeRedirect';
 import { WebinarJoinPage } from '@rekindle/live/webinar/WebinarJoinPage';
@@ -256,11 +257,33 @@ function AuthedArea() {
   );
 }
 
+// A page that sent the visitor to sign in/up (e.g. the /listen audio page)
+// leaves its path here, so they land back on it afterwards. Read only (render
+// may run twice); the page clears it once the visitor is back and signed in.
+function takeReturnTo(): string {
+  try {
+    const path = sessionStorage.getItem('rk-return-to');
+    return path && path.startsWith('/') && !path.startsWith('//') ? path : '/';
+  } catch {
+    return '/';
+  }
+}
+
 function AuthRoute() {
   const { user, loading, initialized } = useAuth();
   const location = useLocation();
   if (loading || !initialized) return <LoadingScreen />;
-  return user ? <Navigate to="/" replace /> : <AuthScreen initialView={(location.state as { mode?: 'login' | 'signup' } | null)?.mode} />;
+  return user ? <Navigate to={takeReturnTo()} replace /> : <AuthScreen initialView={(location.state as { mode?: 'login' | 'signup' } | null)?.mode} />;
+}
+
+function ListenRoute() {
+  const navigate = useNavigate();
+  return (
+    <ListenPage
+      onSignUp={() => navigate('/auth', { state: { mode: 'signup' } })}
+      onSignIn={() => navigate('/auth')}
+    />
+  );
 }
 
 function AppRoutes() {
@@ -273,6 +296,7 @@ function AppRoutes() {
       <Route path="/gift-aid/:slug" element={<GiftAidDeclarationPage />} />
       <Route path="/my-membership/:slug" element={<MemberMinistryProfile />} />
       <Route path="/auth" element={<AuthRoute />} />
+      <Route path="/listen/:id" element={<ListenRoute />} />
 
       {/* Legal & support pages */}
       <Route path="/privacy" element={<PrivacyPolicyPage />} />

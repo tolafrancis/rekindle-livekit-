@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Video, Download, Clock } from 'lucide-react';
+import { Loader2, Video, Clock } from 'lucide-react';
+import { RecordingDownloadMenu } from './RecordingDownloadMenu';
 import { getChannelRecordings, muxDownloadUrl, type ChannelRecording } from '../channelStreamControl';
 import { VodPlayer } from './VodPlayer';
 import { RecordingRetentionBadge } from './RecordingRetentionBadge';
@@ -30,18 +31,27 @@ export const ChannelRecordingsViewer: React.FC<ChannelRecordingsViewerProps> = (
   const [loading, setLoading] = useState(true);
   const [recordings, setRecordings] = useState<ChannelRecording[]>([]);
   const [active, setActive] = useState<ChannelRecording | null>(null);
+  // Bumped to re-fetch quietly (audio still being prepared, or Try again).
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    if (refreshKey === 0) setLoading(true);
     getChannelRecordings(channelId).then((list) => {
       if (cancelled) return;
       setRecordings(list);
-      setActive(list[0] || null);
+      setActive((prev) => list.find((r) => r.uid === prev?.uid) || list[0] || null);
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [channelId]);
+  }, [channelId, refreshKey]);
+
+  // While an MP3 is being made, check again every 30 seconds.
+  useEffect(() => {
+    if (!recordings.some((r) => r.audioStatus === 'pending')) return;
+    const t = setTimeout(() => setRefreshKey((k) => k + 1), 30_000);
+    return () => clearTimeout(t);
+  }, [recordings]);
 
   if (loading) {
     return (
@@ -88,17 +98,7 @@ export const ChannelRecordingsViewer: React.FC<ChannelRecordingsViewerProps> = (
         return (
           <div className="flex items-center justify-between gap-3">
             <RecordingRetentionBadge createdAt={active.created} kind="broadcast" retentionDaysOverride={retentionDaysOverride} />
-            {dl ? (
-              <a
-                href={dl}
-                download
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-purple-700"
-              >
-                <Download className="h-4 w-4" /> Download recording
-              </a>
-            ) : null}
+            <RecordingDownloadMenu recording={active} videoUrl={dl} onChanged={() => setRefreshKey((k) => k + 1)} />
           </div>
         );
       })()}
