@@ -394,7 +394,9 @@ serve(async (req) => {
         // No Price ID configured yet for this tier — fall back to an inline recurring price.
         body['line_items[0][price_data][currency]'] = 'usd';
         body['line_items[0][price_data][unit_amount]'] = String(Math.round(amount * 100));
-        body['line_items[0][price_data][product_data][name]'] = `${p.name} — Ministry Partner`;
+        body['line_items[0][price_data][product_data][name]'] = (p as { plan_family?: string }).plan_family === 'meetings'
+          ? `ReKindle ${p.name}`
+          : `${p.name} — Ministry Partner`;
         body['line_items[0][price_data][recurring][interval]'] = isAnnual ? 'year' : 'month';
       }
       if (user.email) body['customer_email'] = user.email;
@@ -430,6 +432,8 @@ serve(async (req) => {
         meeting_hours_limit: p.meeting_hours_included ?? null,
         broadcast_hours_limit: p.broadcast_hours_included ?? null,
         ...(p.slug === 'ministry_plus' ? { white_label_enabled: true, priority_support: true } : {}),
+        // ReKindle Meetings plans (0450): keep the live channel/webinars off.
+        ...((p as { capabilities?: unknown }).capabilities ? { features: (p as { capabilities?: unknown }).capabilities } : {}),
         amount_cents: Math.round(amount * 100),
         currency: 'USD',
         payment_provider: 'paypal',

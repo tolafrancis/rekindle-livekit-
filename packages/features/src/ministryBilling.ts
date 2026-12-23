@@ -60,7 +60,12 @@ export interface MinistryPartnerPlan {
   features: string[];
   isActive: boolean;
   displayOrder: number;
+  /** 'meetings' = a ReKindle Meetings plan (0450), sold only to meetings-only
+   *  workspaces; 'ministry' = the full ministry plans. */
+  planFamily: PlanFamily;
 }
+
+export type PlanFamily = 'ministry' | 'meetings';
 
 function mapPlanRow(row: Record<string, unknown>): MinistryPartnerPlan {
   return {
@@ -94,18 +99,24 @@ function mapPlanRow(row: Record<string, unknown>): MinistryPartnerPlan {
     features: Array.isArray(row.features) ? (row.features as string[]) : [],
     isActive: Boolean(row.is_active),
     displayOrder: Number(row.display_order ?? 0),
+    planFamily: row.plan_family === 'meetings' ? 'meetings' : 'ministry',
   };
 }
 
-/** Active Ministry Partner tiers, in display order. Public read (no auth required). */
-export async function fetchMinistryPartnerPlans(): Promise<{ plans: MinistryPartnerPlan[]; error?: string }> {
+/** Active plans of one family (default: the ministry plans), in display
+ *  order. Public read (no auth required). */
+export async function fetchMinistryPartnerPlans(
+  family: PlanFamily = 'ministry',
+): Promise<{ plans: MinistryPartnerPlan[]; error?: string }> {
   const { data, error } = await supabase
     .from('ministry_partner_plans')
     .select('*')
     .eq('is_active', true)
     .order('display_order', { ascending: true });
   if (error) return { plans: [], error: error.message };
-  return { plans: (data ?? []).map(mapPlanRow) };
+  // Filtered here rather than in the query so this keeps working before
+  // 0450 adds plan_family (a missing column reads as 'ministry').
+  return { plans: (data ?? []).map(mapPlanRow).filter((p) => p.planFamily === family) };
 }
 
 /** Resolve the display/charge amount + currency for a plan given a country + cycle. */

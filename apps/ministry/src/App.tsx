@@ -17,6 +17,7 @@ import MinistryKiosk from '@rekindle/ministry/components/MinistryKiosk';
 import GiftAidDeclarationPage from '@rekindle/ministry/components/GiftAidDeclarationPage';
 import MemberMinistryProfile from '@rekindle/ministry/components/MemberMinistryProfile';
 import CreateMinistryWizard from '@rekindle/ministry/components/CreateMinistryWizard';
+import CreateMeetingsSpace, { wantsMeetingsSignup } from '@rekindle/ministry/components/CreateMeetingsSpace';
 import CustomDomainSettings from '@rekindle/ministry/components/CustomDomainSettings';
 import BillingSettings from '@rekindle/ministry/components/BillingSettings';
 import MemberAccountSettings from '@rekindle/ministry/components/MemberAccountSettings';
@@ -59,6 +60,7 @@ import AuthScreen from './screens/AuthScreen';
 // Public preview for a shared ministry devotional (signed-out visitors only).
 const SharedContentPreview = lazy(() => import('@rekindle/features/components/SharedContentPreview'));
 const ForChurchesPage = lazy(() => import('@rekindle/features/components/ForChurchesPage'));
+const MeetingsLandingPage = lazy(() => import('@rekindle/ministry/components/MeetingsLandingPage'));
 
 // Phase 2/3/6 — standalone Ministry app: shared providers + routing. Public join/kiosk
 // entry, an auth gate, self-onboarding for members with no ministry, and an authed
@@ -174,6 +176,10 @@ function AuthedShell() {
   const { ministries, loading, currentMinistry } = useCurrentMinistry();
   const { name } = useMinistryBranding();
   const navigate = useNavigate();
+  // Signed up from /meetings (ReKindle Meetings): name a meeting space
+  // instead of creating a full ministry. Someone who already belongs to a
+  // ministry gets the same step, with "Not now".
+  const [meetingsSignup, setMeetingsSignupState] = useState(wantsMeetingsSignup);
 
   useEffect(() => {
     if (user?.id) {
@@ -181,7 +187,12 @@ function AuthedShell() {
     }
   }, [user?.id]);
   if (loading) return <LoadingScreen />;
-  if (ministries.length === 0) return <CreateMinistryWizard />;
+  const leadsMeetingsSpace = ministries.some((m) => m.workspaceType === 'meetings' && (m.isOwner || m.isLeader));
+  if (meetingsSignup && !leadsMeetingsSpace) {
+    return <CreateMeetingsSpace onCancel={ministries.length > 0 ? () => setMeetingsSignupState(false) : undefined} />;
+  }
+  if (ministries.length === 0) return <CreateMinistryWizard onChooseMeetings={() => setMeetingsSignupState(true)} />;
+  const meetingsWorkspace = currentMinistry?.workspaceType === 'meetings';
   // Members and leaders both get onboarding, but different sets: leaders get the
   // devotional-SOURCE tip (they choose it); members don't (their leader sets it).
   const isLeader = !!(currentMinistry?.isLeader || currentMinistry?.isOwner || currentMinistry?.role === 'admin');
@@ -193,14 +204,17 @@ function AuthedShell() {
       </main>
       <ScrollToTopButton />
       <HelpAssistant app="ministry" />
-      {/* One-time welcome tips, titled with the ministry's own name. */}
-      <OnboardingTips
-        title={`Welcome to ${name ?? 'your ministry'}`}
-        subtitle={isLeader ? 'A few things to help you set up your ministry.' : 'A few things to help you get started.'}
-        tips={isLeader ? MINISTRY_LEADER_TIPS : MINISTRY_MEMBER_TIPS}
-        storageKey={isLeader ? 'rekindle_ministry_leader_tips_v1' : 'rekindle_ministry_member_tips_v1'}
-        primaryAction={null}
-      />
+      {/* One-time welcome tips, titled with the ministry's own name. Not for a
+          ReKindle Meetings space: they're about setting up a ministry. */}
+      {!meetingsWorkspace && (
+        <OnboardingTips
+          title={`Welcome to ${name ?? 'your ministry'}`}
+          subtitle={isLeader ? 'A few things to help you set up your ministry.' : 'A few things to help you get started.'}
+          tips={isLeader ? MINISTRY_LEADER_TIPS : MINISTRY_MEMBER_TIPS}
+          storageKey={isLeader ? 'rekindle_ministry_leader_tips_v1' : 'rekindle_ministry_member_tips_v1'}
+          primaryAction={null}
+        />
+      )}
     </div>
   );
 }
@@ -303,6 +317,8 @@ function AppRoutes() {
       <Route path="/terms" element={<TermsOfServicePage />} />
       <Route path="/unsubscribe" element={<UnsubscribePage />} />
       <Route path="/for-churches" element={<Suspense fallback={<LoadingScreen />}><ForChurchesPage /></Suspense>} />
+      {/* ReKindle Meetings on its own (2026-12-23): public page; Start free leads to a meetings-only space. */}
+      <Route path="/meetings" element={<Suspense fallback={<LoadingScreen />}><MeetingsLandingPage /></Suspense>} />
       <Route path="/testimonial" element={<TestimonialSubmitPage />} />
 
       {/* Public live-broadcast watch link (channel Share builds /channels/:id).

@@ -21,6 +21,7 @@ import { MinistryOverviewDashboard } from './MinistryOverviewDashboard';
 import { MinistryMemberMenuSettings } from './MinistryMemberMenuSettings';
 import { MinistryNewPeople } from './MinistryNewPeople';
 import { normalizeSettingsSection, SECTIONS, toolsForSection, type SettingsSectionId } from './ministrySettingsSections';
+import { isMeetingsWorkspace } from './meetingsWorkspace';
 
 // Each settings section's managers are their own chunks, fetched when that
 // section is opened. They used to all ship in one ~490 KB file that had to
@@ -107,7 +108,12 @@ export const MinistrySettingsHub: React.FC<MinistrySettingsHubProps> = ({
     `ministry-settings-section-${ministry.id}`,
     initialSection
   );
-  const currentSection = normalizeSettingsSection(propActiveSection || activeSection);
+  // ReKindle Meetings workspace: only Profile and Plan & billing exist.
+  const meetingsOnly = isMeetingsWorkspace(ministry.settings);
+  const requestedSection = normalizeSettingsSection(propActiveSection || activeSection);
+  const currentSection: SettingsSectionId = meetingsOnly && requestedSection !== 'profile' && requestedSection !== 'finance'
+    ? 'profile'
+    : requestedSection;
   // When the parent owns the view (MinistrySpace), only its history entry is
   // pushed; pushing ours too made Back take two presses per change.
   const setCurrentSection = (sec: SettingsSectionId, opts?: { replace?: boolean }) => {
@@ -116,7 +122,7 @@ export const MinistrySettingsHub: React.FC<MinistrySettingsHubProps> = ({
   };
 
   const [ownTool, setOwnTool] = useViewHistory<string>(`ministry-settings-tool-${ministry.id}`, '');
-  const tools = toolsForSection(currentSection, ministry.country_code);
+  const tools = toolsForSection(currentSection, ministry.country_code, meetingsOnly);
   const requestedTool = propActiveTool ?? ownTool;
   const currentTool = tools.some((tool) => tool.id === requestedTool) ? requestedTool : (tools[0]?.id ?? '');
   const setCurrentTool = (tool: string, opts?: { replace?: boolean }) => {

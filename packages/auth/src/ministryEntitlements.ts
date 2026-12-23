@@ -96,6 +96,9 @@ export const FREE_ENTITLEMENTS: MinistryEntitlements = {
 // Ministry plan taxonomy (ministry_subscriptions.plan_type) ranked for tier-gating.
 // Slugs come from ministry_partner_plans (Ministry Partner tiers).
 const PLAN_RANK: Record<string, number> = { starter: 1, growth_partner: 2, ministry_partner: 3, ministry_plus: 4 };
+// ReKindle Meetings plans (0450) aren't ranked: their caps come from the
+// plan's capability flags, copied onto ministry_subscriptions.features.
+const PLAN_NAMES: Record<string, string> = { meetings: 'Meetings', meetings_pro: 'Meetings Pro' };
 // Only an 'active' subscription entitles (status ∈ pending|active|suspended|cancelled|expired).
 const ACTIVE_STATES = ['active'];
 
@@ -155,7 +158,7 @@ export async function getMinistryEntitlements(
 
     return {
       tierSlug: sub.plan_type || 'free',
-      tierName: sub.plan_type ? sub.plan_type[0].toUpperCase() + sub.plan_type.slice(1) : 'Free',
+      tierName: sub.plan_type ? (PLAN_NAMES[sub.plan_type] ?? sub.plan_type[0].toUpperCase() + sub.plan_type.slice(1)) : 'Free',
       status: sub.status,
       trialEndsAt: sub.trial_ends_at ?? null,
       currentPeriodEnd: sub.current_period_end ?? null,

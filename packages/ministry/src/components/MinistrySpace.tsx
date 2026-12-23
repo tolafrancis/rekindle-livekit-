@@ -98,6 +98,7 @@ import MinistryContentManager from './MinistryContentManager';
 import { getFeatureSource, fetchFeatureContent, getPrayerLibrarySource } from '@rekindle/features/contentSource';
 import { useFeatureToggles } from '@rekindle/features/featureToggles';
 import { groupKey, hiddenMemberMenu, MEMBER_MENU_SAVED_EVENT } from './memberMenu';
+import { isMeetingsWorkspace } from './meetingsWorkspace';
 import { MemberMenuSetupDialog } from './MemberMenuSetupDialog';
 import { canShowPurchaseUI, publicWebOrigin } from '@rekindle/features/platform';
 
@@ -1104,7 +1105,7 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
   // Platform-admin feature switches (migration 0394): a group switched off
   // globally or for this ministry is dropped from the nav below.
   const { isNavGroupOn: isFeatureNavGroupOn, loaded: featureTogglesLoaded } = useFeatureToggles(ministry.id);
-  const ALL_GROUPS: NavGroup[] = [
+  const FULL_GROUPS: NavGroup[] = [
     { id: 'home', label: 'Home', icon: Home, gradient: 'from-violet-500 to-purple-600' },
     { id: 'word', label: 'The Word', icon: BookOpen, gradient: 'from-amber-500 to-orange-500', children: [
       { id: 'devotionals', label: 'Devotionals', icon: BookOpen },
@@ -1202,6 +1203,27 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
       ]
     }] : []),
   ];
+  // ReKindle Meetings workspace (signed up at /meetings, 2026-12-23): the
+  // whole app is Meetings plus a two-item Settings (profile, plan & billing).
+  // "Turn on the full ministry app" on the billing page switches it back.
+  const meetingsOnly = isMeetingsWorkspace(ministry.settings);
+  const MEETINGS_ONLY_GROUPS: NavGroup[] = [
+    { id: 'live', label: 'Meetings', icon: Video, gradient: 'from-red-500 to-rose-600', children: [
+      { id: 'meetings', label: 'Meetings', icon: Video },
+    ] },
+    ...(canManageMinistry ? [{
+      id: 'settings', label: 'Settings', icon: Settings, gradient: 'from-gray-500 to-gray-600', children: [
+        { id: 'profile', label: 'Profile', icon: Settings },
+        { id: 'finance', label: 'Plan & billing', icon: CreditCard },
+      ],
+    }] : []),
+  ];
+  const ALL_GROUPS: NavGroup[] = meetingsOnly ? MEETINGS_ONLY_GROUPS : FULL_GROUPS;
+  // Meetings is the only screen, so it is also the home screen.
+  useEffect(() => {
+    if (meetingsOnly && activeTab !== 'meetings' && activeTab !== 'settings') setActiveTab('meetings', { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meetingsOnly, activeTab]);
   // The leader's member menu (Settings › Ministry profile › Member menu)
   // hides whole groups or single screens for this ministry. Settings itself
   // is never hidden.
@@ -1241,7 +1263,7 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
     try { if (on) localStorage.setItem(fullMenuKey, '1'); else localStorage.removeItem(fullMenuKey); } catch { /* storage blocked: this visit only */ }
     setShowFullMenuState(on);
   };
-  const menuIsTrimmed = canManageMinistry && memberMenuHidden.size > 0;
+  const menuIsTrimmed = canManageMinistry && memberMenuHidden.size > 0 && !meetingsOnly;
   const fullMenuOn = menuIsTrimmed && showFullMenu;
   const isMenuItemHidden = (groupId: string, childId?: string) =>
     !fullMenuOn && groupId !== 'settings' && (memberMenuHidden.has(groupKey(groupId)) || (!!childId && memberMenuHidden.has(`${groupId}.${childId}`)));
@@ -1814,7 +1836,7 @@ const MinistrySpace: React.FC<MinistrySpaceProps> = ({ ministry, membership, onE
       </div>
 
       {/* Ministry Tier Upgrade Banner */}
-      {showMinistryFeatureUpgradePrompt && (
+      {showMinistryFeatureUpgradePrompt && !meetingsOnly && (
         <Alert className="max-w-7xl mx-auto mt-4 mx-4 bg-gradient-to-r from-purple-50 to-blue-50 border-purple-200">
           <Crown className="h-5 w-5 text-purple-600" />
           <AlertDescription className="ml-2">

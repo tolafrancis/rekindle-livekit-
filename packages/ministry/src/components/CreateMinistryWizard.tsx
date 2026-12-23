@@ -8,6 +8,7 @@ import { Label } from '@rekindle/ui/label';
 import { Textarea } from '@rekindle/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@rekindle/ui/card';
 import { toast } from '@rekindle/ui/use-toast';
+import { setMeetingsSignup } from './CreateMeetingsSpace';
 
 // Phase 6 (6a) — church self-onboarding. A signed-in user with no ministry creates
 // their org here: name + a unique handle (slug) + a few details. Creates the
@@ -29,7 +30,11 @@ const RESERVED_HANDLES = new Set([
   'rekindle', 'rekindlebc', 'join', 'kiosk', 'settings', 'billing',
 ]);
 
-export default function CreateMinistryWizard({ onCreated }: { onCreated?: (id: string) => void }) {
+export default function CreateMinistryWizard({ onCreated, onChooseMeetings }: {
+  onCreated?: (id: string) => void;
+  /** Offers ReKindle Meetings (a meetings-only space) instead. */
+  onChooseMeetings?: () => void;
+}) {
   const { user } = useAuth();
   const { refresh } = useCurrentMinistry();
   const [name, setName] = useState('');
@@ -166,6 +171,14 @@ export default function CreateMinistryWizard({ onCreated }: { onCreated?: (id: s
           <Button className="w-full" onClick={create} disabled={!canSubmit || available === false}>
             {creating ? 'Creating…' : 'Create ministry'}
           </Button>
+          {onChooseMeetings && (
+            <p className="text-center text-sm text-muted-foreground">
+              Just need video meetings?{' '}
+              <button type="button" className="font-medium text-purple-700 underline" onClick={() => { setMeetingsSignup(true); onChooseMeetings(); }}>
+                Set up ReKindle Meetings instead
+              </button>
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

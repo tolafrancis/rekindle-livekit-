@@ -37,6 +37,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@rekindle/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@rekindle/ui/select';
 import { MemberLimitMeter } from './MemberLimitMeter';
 import { toast } from '@rekindle/ui/use-toast';
+import { setWorkspaceType } from './meetingsWorkspace';
 
 // Ministry Partner subscription flow. Region-routed: Nigeria pays via Paystack
 // (NGN, real recurring subscription), everywhere else via Stripe (USD, real
@@ -70,8 +71,12 @@ const RETENTION_OPTIONS: { value: string; label: string; days: number | null }[]
 ];
 
 export default function BillingSettings({ ministryId }: { ministryId?: string } = {}) {
-  const { currentMinistryId: ctxMinistryId } = useCurrentMinistry();
+  const { currentMinistryId: ctxMinistryId, ministries, refresh: refreshMinistries } = useCurrentMinistry();
   const currentMinistryId = ministryId || ctxMinistryId;
+  // ReKindle Meetings workspace (signed up at /meetings): sells only the
+  // meetings plans (plan_family 'meetings', 0450) and hides webinar,
+  // member and Large Meetings offers that don't apply to it.
+  const isMeetingsWorkspace = ministries.find((m) => m.id === currentMinistryId)?.workspaceType === 'meetings';
   const { name: ministryName } = useMinistryBranding();
   const { entitlements, loading: entitlementsLoading } = useMinistryEntitlements();
 
@@ -98,12 +103,28 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
 
   useEffect(() => {
     (async () => {
-      const [{ plans: fetchedPlans }, region] = await Promise.all([fetchMinistryPartnerPlans(), detectRegion()]);
+      const [{ plans: fetchedPlans }, region] = await Promise.all([
+        fetchMinistryPartnerPlans(isMeetingsWorkspace ? 'meetings' : 'ministry'),
+        detectRegion(),
+      ]);
       setPlans(fetchedPlans);
       setCountry(region.countryCode);
       setPlansLoading(false);
     })();
-  }, []);
+  }, [isMeetingsWorkspace]);
+
+  const [switchingApp, setSwitchingApp] = useState(false);
+  const turnOnFullApp = async () => {
+    if (!currentMinistryId) return;
+    setSwitchingApp(true);
+    const res = await setWorkspaceType(currentMinistryId, 'ministry');
+    setSwitchingApp(false);
+    if (res.error) return toast({ title: 'Could not turn on the full app', description: res.error, variant: 'destructive' });
+    toast({ title: 'Full ministry app turned on', description: 'Your meetings and recordings are all still here.' });
+    await refreshMinistries();
+    // Reload so every screen (nav, settings, plans) picks up the full app.
+    window.location.assign('/');
+  };
 
   useEffect(() => {
     fetchLaunchOfferStatus().then(setLaunchOffer);
@@ -212,8 +233,11 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
     .filter((i) => i.addonType === 'large_audience')
     .filter((i) => !isPaid || (i.unitParticipants ?? 0) > (currentPlan?.participantCap ?? 0))
     .sort((a, b) => (a.unitParticipants ?? 0) - (b.unitParticipants ?? 0));
-  const otherAddons = addonCatalog.filter((i) => !isAudienceAddon(i.addonType));
-  const largeMeetingsItem = addonCatalog.find((i) => i.addonType === 'large_meetings') ?? null;
+  const otherAddons = addonCatalog
+    .filter((i) => !isAudienceAddon(i.addonType))
+    .filter((i) => !isMeetingsWorkspace || i.addonType === 'recording_hours' || i.addonType === 'storage_pack');
+  // Meetings plans already set their own meeting size (Meetings Pro is 300).
+  const largeMeetingsItem = isMeetingsWorkspace ? null : addonCatalog.find((i) => i.addonType === 'large_meetings') ?? null;
   const webinarSize = (item: { unitParticipants: number | null }) => item.unitParticipants ?? LARGE_AUDIENCE_LIMITS.audienceCap;
   const ownsAddon = (item: MinistryAddonCatalogItem) => myAddons.some((a) =>
     a.addonType === item.addonType && (item.addonType !== 'large_audience' || webinarSize(a) === webinarSize(item)));
@@ -382,7 +406,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
   return (
     <div className="mx-auto max-w-4xl p-6 space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Ministry Partner</h1>
+        <h1 className="text-2xl font-semibold">{isMeetingsWorkspace ? 'ReKindle Meetings' : 'Ministry Partner'}</h1>
         {isPaid && <Badge>{entitlements.tierName} · {entitlements.status}</Badge>}
         {isPaid && (
           <Button variant="outline" size="sm" className="ml-auto" onClick={manage} disabled={busy}>
@@ -391,7 +415,7 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
         )}
       </div>
 
-      <MemberLimitMeter ministryId={currentMinistryId} variant="card" />
+      {!isMeetingsWorkspace && <MemberLimitMeter ministryId={currentMinistryId} variant="card" />}
 
       <div className="flex items-center gap-2 text-sm">
         <span className="text-muted-foreground">Billing</span>
@@ -469,20 +493,22 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
             <ul className="space-y-1 text-sm text-muted-foreground">
               <li>• Free Ministry Meetings — 5 hours/month, as many meetings as you like, up to 10 participants, 60 minutes each</li>
               <li>• No credit card required</li>
-              <li>• Join live channels, devotionals, prayer library, and more</li>
+              {!isMeetingsWorkspace && <li>• Join live channels, devotionals, prayer library, and more</li>}
             </ul>
           </CardContent>
         </Card>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className={`grid gap-4 md:grid-cols-2 ${isMeetingsWorkspace ? "" : "lg:grid-cols-4"}`}>
         {plans.map((plan) => {
           const { currency, amount } = resolvePlanPricing(plan, cardCountry(plan), cycle);
           const isCurrent = plan.slug === currentSlug;
           const intro = introFor(plan);
           // A smaller church can pick any plan for its features, so show the
           // ceiling rather than a range.
-          const memberRange = plan.maxMembers ? `Up to ${plan.maxMembers.toLocaleString()} members` : `${plan.minMembers}+ members`;
+          const memberRange = plan.planFamily === 'meetings'
+            ? 'Video meetings only'
+            : plan.maxMembers ? `Up to ${plan.maxMembers.toLocaleString()} members` : `${plan.minMembers}+ members`;
           return (
             <Card key={plan.slug} className={isCurrent ? 'border-primary' : undefined}>
               <CardHeader>
@@ -551,7 +577,23 @@ export default function BillingSettings({ ministryId }: { ministryId?: string } 
           );
         })}
       </div>
-      {webinarAddons.length > 0 && (
+      {isMeetingsWorkspace && (
+        <Card>
+          <CardContent className="pt-6 text-sm flex flex-wrap items-center gap-3">
+            <div className="space-y-1">
+              <p className="font-medium">Need more than meetings?</p>
+              <p className="text-muted-foreground">
+                Turn on the full ministry app for a live channel, webinars, devotionals, prayer and members.
+                Your meetings and recordings stay where they are, and you can pick a ministry plan afterwards.
+              </p>
+            </div>
+            <Button size="sm" variant="outline" className="ml-auto" onClick={turnOnFullApp} disabled={switchingApp}>
+              {switchingApp ? 'Turning on…' : 'Turn on the full ministry app'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+      {!isMeetingsWorkspace && webinarAddons.length > 0 && (
         <Card id="bigger-webinars" className="border-purple-200 bg-purple-50/40">
           <CardHeader>
             <CardTitle className="text-base">Need bigger webinars?</CardTitle>

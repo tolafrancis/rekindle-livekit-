@@ -105,6 +105,12 @@ export interface MinistrySummary {
    * (default 'blended'). Drives the merged content resolver in @rekindle/features.
    */
   contentMode: 'blended' | 'own-only';
+  /**
+   * 'meetings' = a ReKindle Meetings workspace (signed up at /meetings): the
+   * app shows only Meetings + Settings. From ministry_groups.settings.workspace_type
+   * (default 'ministry', the full ministry app).
+   */
+  workspaceType: 'ministry' | 'meetings';
 }
 
 /**
@@ -169,6 +175,10 @@ export async function getUserMinistries(userId: string): Promise<MinistrySummary
           g.settings && typeof g.settings === 'object' && g.settings.content_mode === 'own-only'
             ? 'own-only'
             : 'blended',
+        workspaceType:
+          g.settings && typeof g.settings === 'object' && g.settings.workspace_type === 'meetings'
+            ? 'meetings'
+            : 'ministry',
       });
     };
 
