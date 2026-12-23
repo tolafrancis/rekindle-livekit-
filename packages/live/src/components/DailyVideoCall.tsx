@@ -24,7 +24,7 @@ import {
   Monitor, MonitorOff, Users, Clock, Loader2, AlertCircle,
   Maximize2, Minimize2, Settings, VolumeX, Volume2, CheckCircle2,
   XCircle, HelpCircle, X, MessageSquare, Hand, Circle, Square, Pin, Sparkles, Shield, PictureInPicture2, WifiOff,
-  LogOut, BookOpen, MoreHorizontal, ChevronDown, ChevronUp, LayoutGrid,
+  LogOut, BookOpen, MoreHorizontal, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, LayoutGrid,
 } from 'lucide-react';
 import { supabase } from '@rekindle/supabase';
 import { useLanguage } from '@rekindle/features/LanguageContext';
@@ -1166,24 +1166,11 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
     return () => mql.removeEventListener?.('change', onChange);
   }, []);
   // Speaker view's participant strip (2026-12-04, Tola): it sits at the TOP of
-  // the stage so it never covers captions or the Live Scripture verse, and it
-  // hides itself after a few idle seconds. Any mouse movement / tap on the stage
-  // brings it back; the "Participants" button pins it open (or hides it again).
+  // the stage so it never covers captions or the Live Scripture verse.
+  // 2026-12-18 (Tola): it used to drop down on any mouse movement and cover
+  // the spotlight / tile controls. It now opens and closes ONLY with its
+  // people button.
   const [stripPinned, setStripPinned] = useState(false);
-  const [stripAwake, setStripAwake] = useState(true);
-  const stripHoverRef = useRef(false);
-  const stripTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const wakeStrip = useCallback(() => {
-    setStripAwake(true);
-    if (stripTimerRef.current) clearTimeout(stripTimerRef.current);
-    stripTimerRef.current = setTimeout(() => {
-      if (!stripHoverRef.current) setStripAwake(false);
-    }, 4000);
-  }, []);
-  useEffect(() => {
-    wakeStrip();
-    return () => { if (stripTimerRef.current) clearTimeout(stripTimerRef.current); };
-  }, [wakeStrip]);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreTrayId = React.useId();
   useEffect(() => { if (!isPhone) setMoreOpen(false); }, [isPhone]);
@@ -2119,7 +2106,13 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
     }
     return layoutState;
   }, [viewMode, layoutState]);
-  const stage = useMemo(() => resolveStage({
+  // Webinar/meeting bug (2026-12-18, Tola): opening a tile's "⋯" menu and
+  // reaching for Spotlight was impossible in a busy call: whoever spoke next
+  // became the featured tile / jumped to the front of the strip, so the tile
+  // (and its open menu) moved and the click landed on someone else. While any
+  // tile menu is open the layout is held still.
+  const [tileMenuOpen, setTileMenuOpen] = useState(false);
+  const liveStage = useMemo(() => resolveStage({
     state: viewState,
     participants: participants.map((p: any) => ({
       sessionId: p.sessionId,
@@ -2132,6 +2125,9 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
     recentSpeakers,
     defaultFeaturedId: stageFallbackId,
   }), [viewState, viewMode, participants, screenSharer, pinnedParticipantId, autoSpeakerId, recentSpeakers, stageFallbackId]);
+  const frozenStageRef = useRef(liveStage);
+  if (!tileMenuOpen) frozenStageRef.current = liveStage;
+  const stage = tileMenuOpen ? frozenStageRef.current : liveStage;
   const mainParticipants = useMemo(
     () => stage.main.map((id) => participantsById.get(id)).filter(Boolean) as any[],
     [stage, participantsById],
@@ -2160,12 +2156,39 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
   const MAX_ONSCREEN_TILES = 12;
   const lastOnScreenRef = useRef<Set<string>>(new Set());
   const lastQualityRef = useRef<Map<string, 'high' | 'low'>>(new Map());
-  const capTiles = (list: any[]): { visible: any[]; overflowCount: number } => {
-    if (list.length <= MAX_ONSCREEN_TILES) return { visible: list, overflowCount: 0 };
-    const ordered = [...list].sort((a, b) => (b.isSpeaking ? 1 : 0) - (a.isSpeaking ? 1 : 0));
-    return { visible: ordered.slice(0, MAX_ONSCREEN_TILES), overflowCount: ordered.length - MAX_ONSCREEN_TILES };
+  // Paging (2026-12-18): the "+N" tile used to be a dead end, so in a
+  // 28-person meeting 13 people could never be seen. Clicking it now shows the
+  // next page of tiles, and a "Back" tile returns. Only the page on screen is
+  // subscribed, so the bandwidth cap still holds. Page 0 keeps active
+  // speakers first; later pages use the plain join order so people don't jump
+  // between pages whenever someone talks.
+  const [tilePage, setTilePage] = useState(0);
+  const lastPageOrderRef = useRef<string[]>([]);
+  const capTiles = (list: any[], page: number, holdOrder = false): { visible: any[]; overflowCount: number; prevCount: number; page: number } => {
+    if (list.length <= MAX_ONSCREEN_TILES) return { visible: list, overflowCount: 0, prevCount: 0, page: 0 };
+    const pageCount = Math.ceil(list.length / MAX_ONSCREEN_TILES);
+    const safePage = Math.min(Math.max(page, 0), pageCount - 1);
+    if (safePage === 0) {
+      // While a tile menu is open, keep the order the viewer is looking at.
+      const prev = lastPageOrderRef.current;
+      const ordered = holdOrder && prev.length
+        ? [...list].sort((a, b) => {
+          const ia = prev.indexOf(a.sessionId); const ib = prev.indexOf(b.sessionId);
+          return (ia < 0 ? Infinity : ia) - (ib < 0 ? Infinity : ib);
+        })
+        : [...list].sort((a, b) => (b.isSpeaking ? 1 : 0) - (a.isSpeaking ? 1 : 0));
+      lastPageOrderRef.current = ordered.map((p) => p.sessionId);
+      return { visible: ordered.slice(0, MAX_ONSCREEN_TILES), overflowCount: ordered.length - MAX_ONSCREEN_TILES, prevCount: 0, page: 0 };
+    }
+    const start = safePage * MAX_ONSCREEN_TILES;
+    const visible = list.slice(start, start + MAX_ONSCREEN_TILES);
+    return { visible, overflowCount: list.length - start - visible.length, prevCount: start, page: safePage };
   };
-  const cappedThumbnails = useMemo(() => capTiles(thumbnailParticipants), [thumbnailParticipants]);
+  const cappedThumbnails = useMemo(() => capTiles(thumbnailParticipants, tilePage, tileMenuOpen), [thumbnailParticipants, tilePage, tileMenuOpen]);
+  // Keep the stored page in range when people leave.
+  useEffect(() => {
+    if (cappedThumbnails.page !== tilePage) setTilePage(cappedThumbnails.page);
+  }, [cappedThumbnails.page, tilePage]);
 
   // Track-level subscription control, not just visual capping (2026-09-23,
   // same follow-up) — the room auto-subscribes every remote CAMERA track on
@@ -2416,6 +2439,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           onDisableVideo={(id) => disableParticipantVideo(id)}
           onSetRole={(id, role) => assignRole(id, role)}
           onRemove={(id) => removeParticipant(id)}
+          onOpenChange={setTileMenuOpen}
         />
       </div>
     );
@@ -2754,18 +2778,41 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
               {renderQualityBadge(p)}
             </div>
           );
+          // "+N" opens the next page of people; "Back" (shown on later pages)
+          // goes to the previous one.
           const overflowTile = (count: number, className: string) => count > 0 && (
-            <div className={`relative flex shrink-0 aspect-video items-center justify-center rounded-lg bg-gray-800 text-white ${className}`}>
+            <button
+              type="button"
+              onClick={() => setTilePage((p) => p + 1)}
+              title={`Show the next ${Math.min(count, MAX_ONSCREEN_TILES)} people`}
+              className={`relative flex shrink-0 aspect-video items-center justify-center rounded-lg bg-gray-800 text-white hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${className}`}
+            >
               <div className="text-center">
                 <Users className="h-4 w-4 mx-auto mb-0.5 opacity-70" />
                 <p className="text-xs font-medium">+{count}</p>
+                <p className="flex items-center justify-center text-[10px] opacity-70">Show <ChevronRight className="h-3 w-3" /></p>
               </div>
-            </div>
+            </button>
+          );
+          const backTile = (className: string) => cappedThumbnails.prevCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setTilePage((p) => Math.max(0, p - 1))}
+              title="Show the previous people"
+              className={`relative flex shrink-0 aspect-video items-center justify-center rounded-lg bg-gray-800 text-white hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${className}`}
+            >
+              <div className="text-center">
+                <ChevronLeft className="h-4 w-4 mx-auto mb-0.5 opacity-70" />
+                <p className="text-xs font-medium">Back</p>
+                <p className="text-[10px] opacity-70">{cappedThumbnails.prevCount} more</p>
+              </div>
+            </button>
           );
           // The row of audience thumbnails under the main tiles.
           const filmstrip = (withSelf = false) => (cappedThumbnails.visible.length > 0 || (withSelf && selfInline)) && (
             <ParticipantStrip className="h-20 sm:h-28">
               {withSelf && selfInline && thumb(localParticipant, 'h-full aspect-video')}
+              {backTile('h-full')}
               {cappedThumbnails.visible.map((p: any) => thumb(p, 'h-full aspect-video'))}
               {overflowTile(cappedThumbnails.overflowCount, 'h-full')}
             </ParticipantStrip>
@@ -2830,6 +2877,7 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                   <div className="flex-1 min-h-0"><ScreenShareView participant={screenSharer} /></div>
                   <div className="flex lg:flex-col gap-2 lg:w-44 shrink-0 overflow-x-auto lg:overflow-y-auto overflow-y-hidden lg:overflow-x-hidden">
                     {selfInline && thumb(localParticipant, 'w-28 lg:w-full')}
+                    {backTile('w-28 lg:w-full')}
                     {cappedThumbnails.visible.map((p: any) => thumb(p, 'w-28 lg:w-full'))}
                     {overflowTile(cappedThumbnails.overflowCount, 'w-28 lg:w-full')}
                   </div>
@@ -2889,13 +2937,11 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
 
           // Speaker: one featured tile, the rest in a filmstrip.
           if (stage.kind === 'speaker' && featuredParticipant) {
-            const stripShown = stripPinned || stripAwake;
-            const thumbCount = cappedThumbnails.visible.length + cappedThumbnails.overflowCount;
+            const stripShown = stripPinned;
+            const thumbCount = cappedThumbnails.visible.length + cappedThumbnails.overflowCount + cappedThumbnails.prevCount;
             return (
               <div
                 className="relative flex flex-col h-full gap-2 p-1 sm:p-2 pt-12 sm:pt-16"
-                onPointerMove={(e) => { if (e.pointerType === 'mouse') wakeStrip(); }}
-                onPointerDown={wakeStrip}
               >
                 <div className={`relative flex-1 ${fitCell}`}>
                   {/* Fills the stage at 16:9 (2026-11-08). The old max-w-3xl cap
@@ -2920,8 +2966,6 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                   <>
                     <div
                       className={`absolute inset-x-1 sm:inset-x-2 top-12 sm:top-16 z-30 transition-all duration-300 ${stripShown ? 'opacity-100 translate-y-0' : 'pointer-events-none -translate-y-2 opacity-0'}`}
-                      onMouseEnter={() => { stripHoverRef.current = true; setStripAwake(true); }}
-                      onMouseLeave={() => { stripHoverRef.current = false; wakeStrip(); }}
                       aria-hidden={!stripShown}
                     >
                       <div className="rounded-xl bg-black/50 p-1 backdrop-blur-sm">
@@ -2932,20 +2976,16 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (stripShown && stripPinned) { setStripPinned(false); setStripAwake(false); }
-                        else if (stripShown) setStripPinned(true);
-                        else { setStripPinned(true); setStripAwake(true); }
+                        setStripPinned((v) => !v);
                       }}
                       aria-pressed={stripPinned}
-                      title={stripPinned ? t('dailyVideoCall', 'hideParticipants', 'Hide participants') : t('dailyVideoCall', 'keepParticipantsOpen', 'Keep participants open')}
+                      title={stripPinned ? t('dailyVideoCall', 'hideParticipants', 'Hide participants') : t('dailyVideoCall', 'showParticipants', 'Show participants')}
                       className={`absolute left-1/2 z-30 -translate-x-1/2 flex items-center gap-1 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white shadow ring-1 ring-white/15 backdrop-blur-sm transition-all duration-300 hover:bg-black/80 ${stripShown ? 'top-[8.75rem] sm:top-[11.75rem]' : 'top-12 sm:top-16'}`}
                     >
                       <Users className="h-3.5 w-3.5" />
                       {stripPinned
                         ? <>{t('dailyVideoCall', 'hide', 'Hide')} <ChevronUp className="h-3.5 w-3.5" /></>
-                        : stripShown
-                          ? <>{t('dailyVideoCall', 'keepOpen', 'Keep open')} <ChevronDown className="h-3.5 w-3.5" /></>
-                          : <>{thumbCount} <ChevronDown className="h-3.5 w-3.5" /></>}
+                        : <>{thumbCount} <ChevronDown className="h-3.5 w-3.5" /></>}
                     </button>
                   </>
                 )}
@@ -2956,14 +2996,28 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
           // Gallery. Real gap found live (2026-09-23): every remote participant
           // used to get a live <video> with no cap at all; this uses the same
           // capped list the subscription effect above keeps subscribed.
-          const { visible, overflowCount } = cappedThumbnails;
-          const tileCount = visible.length + (overflowCount > 0 ? 1 : 0);
+          const { visible, overflowCount, prevCount } = cappedThumbnails;
+          const tileCount = visible.length + (overflowCount > 0 ? 1 : 0) + (prevCount > 0 ? 1 : 0);
           return (
             <div className={`grid gap-1 sm:gap-2 p-1 sm:p-2 pt-12 sm:pt-16 h-full auto-rows-fr ${
               tileCount === 1 ? 'grid-cols-1' :
               tileCount <= 4 ? 'grid-cols-2' :
               'grid-cols-3'
             }`}>
+              {prevCount > 0 && (
+                <div className={fitCell}>
+                  <button
+                    type="button"
+                    onClick={() => setTilePage((p) => Math.max(0, p - 1))}
+                    className={`${fitBox} flex items-center justify-center rounded-lg bg-gray-800 text-white hover:bg-gray-700`}
+                  >
+                    <div className="text-center">
+                      <ChevronLeft className="h-6 w-6 mx-auto mb-1 opacity-70" />
+                      <p className="text-sm font-medium">Back ({prevCount})</p>
+                    </div>
+                  </button>
+                </div>
+              )}
               {visible.map((participant: any) => (
                 <div key={participant.sessionId} className={fitCell}>
                   <div className={fitBox}>
@@ -2975,12 +3029,17 @@ export const DailyVideoCall: React.FC<DailyVideoCallProps> = ({
               ))}
               {overflowCount > 0 && (
                 <div className={fitCell}>
-                  <div className={`${fitBox} flex items-center justify-center rounded-lg bg-gray-800 text-white`}>
+                  <button
+                    type="button"
+                    onClick={() => setTilePage((p) => p + 1)}
+                    className={`${fitBox} flex items-center justify-center rounded-lg bg-gray-800 text-white hover:bg-gray-700`}
+                  >
                     <div className="text-center">
                       <Users className="h-6 w-6 mx-auto mb-1 opacity-70" />
                       <p className="text-sm font-medium">+{overflowCount} {t('dailyVideoCall', 'moreParticipants', 'more')}</p>
+                      <p className="flex items-center justify-center text-xs opacity-70">Show <ChevronRight className="h-3.5 w-3.5" /></p>
                     </div>
-                  </div>
+                  </button>
                 </div>
               )}
             </div>

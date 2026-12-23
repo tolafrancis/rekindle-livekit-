@@ -98,7 +98,14 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
   // first place — a small, always-visible, non-blocking mute toggle below
   // lets the viewer opt into sound whenever they want it, same pattern
   // YouTube/Twitch use instead of a blocking prompt.
-  const [audioMuted, setAudioMuted] = useState(true);
+  //
+  // 2026-12-18 (Tola): sound is now ON by default. Most attendees arrive by
+  // tapping Join, which lets the browser play sound. When it still blocks it,
+  // the players report that (no full-screen overlay): the picture keeps
+  // playing muted and a "Tap for sound" button shows beside the mute icon.
+  const [audioMuted, setAudioMuted] = useState(false);
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  const onSoundBlocked = () => { setAudioMuted(true); setSoundBlocked(true); };
 
   useEffect(() => {
     trackMeetingParticipant(webinar.id, userId, userName, isGuest, 'join', 'ministry_webinar');
@@ -161,6 +168,7 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
               userName={userName}
               muted={audioMuted || translationActive}
               onEnded={onEnded}
+              onAudioBlocked={onSoundBlocked}
               onFallback={(reason, info) => {
                 console.info('[WebinarAttendeeViewer] live view unavailable, using the stream:', reason);
                 if (reason === 'webinar_live_full' && info?.audienceCap) {
@@ -182,6 +190,7 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
               onEnded={onEnded}
               className="w-full h-full"
               muted={audioMuted || translationActive}
+              onAutoplayBlocked={onSoundBlocked}
               targetLatencySeconds={HLS_TARGET_LATENCY_SECONDS}
               onLatencyChange={setHlsLatencySeconds}
             />
@@ -224,11 +233,12 @@ export function WebinarAttendeeViewer({ webinar, userId, userName, onEnded, onLe
         {!translationActive && (
           <button
             type="button"
-            onClick={() => setAudioMuted((m) => !m)}
+            onClick={() => { setSoundBlocked(false); setAudioMuted((m) => !m); }}
             title={audioMuted ? 'Unmute' : 'Mute'}
-            className="absolute top-3 left-3 z-50 flex items-center justify-center h-9 w-9 rounded-full bg-black/60 hover:bg-black/80 text-white shadow-lg"
+            className={`absolute top-3 left-3 z-50 flex items-center justify-center gap-1.5 h-9 rounded-full text-white shadow-lg ${soundBlocked && audioMuted ? 'px-3 bg-purple-600 hover:bg-purple-700 animate-pulse' : 'w-9 bg-black/60 hover:bg-black/80'}`}
           >
             {audioMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {soundBlocked && audioMuted && <span className="text-sm font-medium">Tap for sound</span>}
           </button>
         )}
 
