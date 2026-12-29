@@ -48,6 +48,7 @@ import {
   Sparkles, Link, Copy, Check, Send, Headphones, MoreVertical
 } from 'lucide-react';
 import { publicWebOrigin } from '../platform';
+import { useReaderPacing, endDwellSeconds } from './useReaderPacing';
 import { clickableProps } from '../clickableProps';
 
 // Day-list scripture citation: localizes just the reference name (e.g.
@@ -380,6 +381,16 @@ export const DevotionalSeriesViewer: React.FC<DevotionalSeriesViewerProps> = ({
   const currentSlideRef = useRef<number>(currentSlide); // Track current slide in ref
   const shouldAutoAdvanceRef = useRef<boolean>(false); // Flag for auto-advance
   
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const { isHolding, isHoldingRef, readerScrolled, markReaderScrolled } = useReaderPacing(currentSlide, contentRef, view === 'reading');
+  // True while the current slide is long enough to scroll; the fixed-duration
+  // timer stands down so it can't cut the slide off mid-read.
+  const [isScrollDriven, setIsScrollDriven] = useState(false);
+  // True while Read aloud is generating or playing; it then owns the pacing.
+  const narrationBusyRef = useRef(false);
+  narrationBusyRef.current = isSpeaking || isAudioActive || isAudioLoading;
+
   // Keep ref in sync with state
   useEffect(() => {
     currentSlideRef.current = currentSlide;
@@ -985,7 +996,7 @@ export const DevotionalSeriesViewer: React.FC<DevotionalSeriesViewerProps> = ({
   useEffect(() => { goToNextSlideRef.current = goToNextSlide; }, [goToNextSlide]);
 
   useEffect(() => {
-    if (autoAdvance && !isPaused && !spiritPrayerMode && !isSpiritSlideIndex(currentSlide) && currentSlide < slides.length - 1 && !isSpeaking && !isAudioActive && !isAudioLoading && view === 'reading') {
+    if (autoAdvance && !isPaused && !isHolding && !readerScrolled && !isScrollDriven && !spiritPrayerMode && !isSpiritSlideIndex(currentSlide) && currentSlide < slides.length - 1 && !isSpeaking && !isAudioActive && !isAudioLoading && view === 'reading') {
       const duration = slides[currentSlide]?.duration || 30;
       setSlideTimeRemaining(duration);
 
@@ -1008,23 +1019,24 @@ export const DevotionalSeriesViewer: React.FC<DevotionalSeriesViewerProps> = ({
       }
       setSlideTimeRemaining(0);
     }
-  }, [autoAdvance, isPaused, currentSlide, spiritPrayerMode, slides.length, isSpeaking, isAudioActive, isAudioLoading, view]);
+  }, [autoAdvance, isPaused, currentSlide, spiritPrayerMode, slides.length, isSpeaking, isAudioActive, isAudioLoading, view, isScrollDriven, isHolding, readerScrolled]);
 
   // Auto-scroll — steady fixed speed (px/sec). Ported from DevotionalModule so it
   // actually moves on mobile/WebView and only pauses on a real user scroll, not on touch.
   useEffect(() => {
     const slideType = slides[currentSlide]?.type;
-    if (!autoScroll || isPaused || isUserScrolling || view !== 'reading') return;
-    if (slideType !== 'devotional' && slideType !== 'additional') return;
+    const scrolls = view === 'reading' && (slideType === 'devotional' || slideType === 'additional');
     const element = contentRef.current;
-    if (!element) return;
-    if (element.scrollHeight - element.clientHeight <= 0) return;
+    const scrollable = scrolls && !!element && element.scrollHeight > element.clientHeight;
+    setIsScrollDriven(scrollable);
+    if (!scrollable || !element || !autoScroll || isPaused || isHolding || isUserScrolling) return;
 
     lastAutoTopRef.current = element.scrollTop;
 
     const pixelsPerSecond = scrollSpeed === 'slow' ? 3 : 5;
     let lastTime: number | null = null;
     let animationFrameId: number;
+    let endDwellId: ReturnType<typeof setInterval> | undefined;
     let pos = element.scrollTop;
 
     const animate = (currentTime: number) => {
@@ -1042,14 +1054,35 @@ export const DevotionalSeriesViewer: React.FC<DevotionalSeriesViewerProps> = ({
 
       if (pos < maxScroll - 0.5) {
         animationFrameId = requestAnimationFrame(animate);
+        return;
       }
+
+      // Reached the bottom. If the reader scrolled this slide themselves it stays
+      // until they move on; otherwise hold long enough to read what is on screen.
+      if (!autoAdvance || readerScrolled || currentSlideRef.current >= slides.length - 1) return;
+      const dwell = endDwellSeconds(el);
+      let remaining = dwell;
+      setSlideTimeRemaining(remaining);
+      endDwellId = setInterval(() => {
+        // Read aloud owns the pacing while it runs; start over when it stops.
+        remaining = narrationBusyRef.current ? dwell : remaining - 1;
+        setSlideTimeRemaining(narrationBusyRef.current ? 0 : remaining);
+        if (remaining <= 0) {
+          clearInterval(endDwellId);
+          goToNextSlideRef.current();
+        }
+      }, 1000);
     };
 
     animationFrameId = requestAnimationFrame(animate);
     return () => {
       if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      if (endDwellId) {
+        clearInterval(endDwellId);
+        setSlideTimeRemaining(0);
+      }
     };
-  }, [autoScroll, isPaused, isUserScrolling, currentSlide, scrollSpeed, view]);
+  }, [autoScroll, isPaused, isHolding, isUserScrolling, readerScrolled, currentSlide, scrollSpeed, view, autoAdvance, slides.length]);
 
   // Pause auto-scroll only when the user ACTUALLY scrolls (position drifts beyond what
   // auto-scroll set). The old touchstart handler killed scrolling on first touch — that was
@@ -1066,19 +1099,13 @@ export const DevotionalSeriesViewer: React.FC<DevotionalSeriesViewerProps> = ({
       isUserScrollingRef.current = true;
       if (userScrollTimeoutRef.current) clearTimeout(userScrollTimeoutRef.current);
 
-      const atBottom = element.scrollTop + element.clientHeight >= element.scrollHeight - 20;
-      if (atBottom && autoAdvance && currentSlide < slides.length - 1 && !isSpiritSlideIndex(currentSlide)) {
-        userScrollTimeoutRef.current = setTimeout(() => {
-          setIsUserScrolling(false);
-          isUserScrollingRef.current = false;
-          goToNextSlideRef.current();
-        }, 1200);
-      } else {
-        userScrollTimeoutRef.current = setTimeout(() => {
-          setIsUserScrolling(false);
-          isUserScrollingRef.current = false;
-        }, 2000);
-      }
+      // They are reading at their own pace now: reaching the bottom must not
+      // change the slide (it used to, 1.2s later, even while paused).
+      markReaderScrolled();
+      userScrollTimeoutRef.current = setTimeout(() => {
+        setIsUserScrolling(false);
+        isUserScrollingRef.current = false;
+      }, 2000);
     };
 
     element.addEventListener('scroll', handleScroll, { passive: true });
@@ -1943,6 +1970,8 @@ export const DevotionalSeriesViewer: React.FC<DevotionalSeriesViewerProps> = ({
                   // Never move on from "Pray in the Spirit" — only the user
                   // ends prayer time (the narration finishing used to cut it off).
                   if (isSpiritSlideIndex(currentSlideRef.current)) return;
+                  // Paused, held, or already moved on: leave the slide alone.
+                  if (isPausedRef.current || isHoldingRef.current || currentSlideRef.current !== cur) return;
                   if (cur < slides.length - 1) {
                     goToNextSlide();
                   } else {
@@ -2060,9 +2089,10 @@ export const DevotionalSeriesViewer: React.FC<DevotionalSeriesViewerProps> = ({
             {/* Main Content */}
             <div className="mb-6">
               {currentSlideData.type === 'devotional' ? (
-                <div 
+                <div
+                  key={currentSlide}
                   ref={contentRef}
-                  className="relative text-left bg-white/10 backdrop-blur-sm rounded-xl p-6 md:p-7 max-h-[55vh] md:max-h-[65vh] overflow-y-auto scroll-smooth"
+                  className="relative text-left bg-white/10 backdrop-blur-sm rounded-xl p-6 md:p-7 max-h-[55vh] md:max-h-[65vh] overflow-y-auto"
                   style={{ 
                     WebkitOverflowScrolling: 'touch',
                     touchAction: 'pan-y',
@@ -2112,8 +2142,9 @@ export const DevotionalSeriesViewer: React.FC<DevotionalSeriesViewerProps> = ({
                 </div>
               ) : currentSlideData.type === 'additional' ? (
                 <div
+                  key={currentSlide}
                   ref={contentRef}
-                  className="relative text-left bg-white/10 backdrop-blur-sm rounded-xl p-6 md:p-7 max-h-[50vh] md:max-h-[60vh] overflow-y-auto scroll-smooth"
+                  className="relative text-left bg-white/10 backdrop-blur-sm rounded-xl p-6 md:p-7 max-h-[50vh] md:max-h-[60vh] overflow-y-auto"
                 >
                   {autoScroll && !isUserScrolling && (
                     <div className="absolute top-2 right-2 text-xs text-white/50 flex items-center gap-1">
