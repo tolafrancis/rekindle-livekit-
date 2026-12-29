@@ -39,12 +39,11 @@ import { useLanguage } from '../LanguageContext';
 import { buildDevotionalNarrationSlides, devotionalSlideNarration, type NarrationSlide } from '../devotionalNarration';
 import { useLocalizedScripture } from '../useLocalizedScripture';
 import { useTapGesture, useOneTimeTip, ViewerGestureTip } from './viewerGestures';
+import { useReaderPacing, endDwellSeconds } from './useReaderPacing';
 import { recordDailyActivity, getStreakSummary, type StreakSummary } from '../streak';
 
 /** Hold on the opening lines before the auto-scroll starts moving under the reader. */
 const SCROLL_START_DELAY_MS = 8000;
-/** Hold at the bottom so the closing lines can be read before the slide changes. */
-const SCROLL_END_DWELL_MS = 10000;
 
 const peacefulBackgrounds = [
   'https://d64gsuwffb70l.cloudfront.net/6928073259bf69394fcb95e8_1765006543774_0da9902b.png',
@@ -212,6 +211,10 @@ export const DevotionalModule: React.FC<Props> = ({
   const lastAutoTopRef = useRef(0);
   const currentSlideRef = useRef<number>(currentSlide); // Track current slide
   
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const { isHolding, isHoldingRef, readerScrolled, markReaderScrolled } = useReaderPacing(currentSlide, contentRef);
+
   // Keep ref in sync with state
   useEffect(() => {
     currentSlideRef.current = currentSlide;
@@ -306,7 +309,7 @@ export const DevotionalModule: React.FC<Props> = ({
         case 'intro': return 20;
         case 'passage': return slide.isLongPassage ? calculateReadingTime(slide.scriptureText || '', 30) : 25;
         case 'devotional': return calculateReadingTime(slide.content, 120);
-        case 'reflection': return 30;
+        case 'reflection': return calculateReadingTime((slide.questions || []).join(' '), 60);
         case 'prayer': return calculateReadingTime(slide.content, 90);
         case 'spirit': return 60;
         case 'closing': return 20;
@@ -663,7 +666,7 @@ export const DevotionalModule: React.FC<Props> = ({
   useEffect(() => {
     // isScrollDriven: a scrollable slide advances when its scroll reaches the bottom
     // and dwells there — not on a countdown that knows nothing about the content length.
-    if (autoAdvance && !isPaused && !spiritPrayerMode && !isSpiritSlideIndex(currentSlide) && !isScrollDriven && currentSlide < slides.length - 1 && !isSpeaking && !isAudioActive && !isAudioLoading) {
+    if (autoAdvance && !isPaused && !isHolding && !readerScrolled && !spiritPrayerMode && !isSpiritSlideIndex(currentSlide) && !isScrollDriven && currentSlide < slides.length - 1 && !isSpeaking && !isAudioActive && !isAudioLoading) {
       const duration = currentSlideData?.duration || 30;
       setSlideTimeRemaining(duration);
       
@@ -686,27 +689,18 @@ export const DevotionalModule: React.FC<Props> = ({
       }
       setSlideTimeRemaining(0);
     }
-  }, [autoAdvance, isPaused, currentSlide, spiritPrayerMode, slides.length, isSpeaking, isAudioActive, isAudioLoading, isScrollDriven]);
+  }, [autoAdvance, isPaused, currentSlide, spiritPrayerMode, slides.length, isSpeaking, isAudioActive, isAudioLoading, isScrollDriven, isHolding, readerScrolled]);
 
   // Auto-scroll for devotional content and the long Bible Passage — steady fixed speed (px/sec, independent of reading time)
   useEffect(() => {
     const scrolls = currentSlideData.type === 'devotional' || currentSlideData.isLongPassage;
-    if (!autoScroll || isPaused || isUserScrolling || !scrolls) {
-      setIsScrollDriven(false);
-      return;
-    }
     const element = contentRef.current;
-    if (!element) return;
-    if (element.scrollHeight - element.clientHeight <= 0) {
-      // Nothing to scroll — let the fixed-duration timer advance this slide.
-      setIsScrollDriven(false);
-      return;
-    }
-
-    // This slide's pacing is owned by the scroll, not the duration timer: read the
-    // top, scroll, dwell at the bottom, then advance. Two clocks racing meant a long
-    // devotional could be cut off at 30s, mid-sentence.
-    setIsScrollDriven(true);
+    const scrollable = scrolls && !!element && element.scrollHeight > element.clientHeight;
+    // A slide that scrolls is paced by the scroll, never by the duration timer:
+    // two clocks racing meant a long devotional could be cut off mid-sentence.
+    // With nothing to scroll, the fixed-duration timer advances the slide.
+    setIsScrollDriven(scrollable);
+    if (!scrollable || !element || !autoScroll || isPaused || isHolding || isUserScrolling) return;
 
     // Baseline so the scroll listener doesn't read the resume position as a user scroll
     lastAutoTopRef.current = element.scrollTop;
@@ -738,13 +732,21 @@ export const DevotionalModule: React.FC<Props> = ({
         return;
       }
 
-      // Reached the bottom. Hold so the last paragraph can actually be read,
-      // then move on.
-      endDwellId = setTimeout(() => {
-        if (autoAdvance && currentSlideRef.current < slides.length - 1 && !narrationBusyRef.current) {
+      // Reached the bottom. If the reader scrolled this slide themselves it stays
+      // until they move on; otherwise hold long enough to read what is on screen.
+      if (!autoAdvance || readerScrolled || currentSlideRef.current >= slides.length - 1) return;
+      const dwell = endDwellSeconds(el);
+      let remaining = dwell;
+      setSlideTimeRemaining(remaining);
+      endDwellId = setInterval(() => {
+        // Read aloud owns the pacing while it runs; start over when it stops.
+        remaining = narrationBusyRef.current ? dwell : remaining - 1;
+        setSlideTimeRemaining(narrationBusyRef.current ? 0 : remaining);
+        if (remaining <= 0) {
+          clearInterval(endDwellId);
           goToNextSlideRef.current();
         }
-      }, SCROLL_END_DWELL_MS);
+      }, 1000);
     };
 
     // Give the reader time on the opening lines before anything moves. Only on a
@@ -757,10 +759,13 @@ export const DevotionalModule: React.FC<Props> = ({
 
     return () => {
       if (startDelayId) clearTimeout(startDelayId);
-      if (endDwellId) clearTimeout(endDwellId);
+      if (endDwellId) {
+        clearInterval(endDwellId);
+        setSlideTimeRemaining(0);
+      }
       if (animationFrameId) cancelAnimationFrame(animationFrameId);
     };
-  }, [autoScroll, isPaused, isUserScrolling, currentSlide, scrollSpeed, autoAdvance, slides.length]);
+  }, [autoScroll, isPaused, isHolding, isUserScrolling, readerScrolled, currentSlide, scrollSpeed, autoAdvance, slides.length]);
 
   // Pause auto-scroll only when the user actually scrolls the content (position moves
   // beyond what auto-scroll set). Touching/swiping without dragging won't pause it.
@@ -776,19 +781,13 @@ export const DevotionalModule: React.FC<Props> = ({
       isUserScrollingRef.current = true;
       if (userScrollTimeoutRef.current) clearTimeout(userScrollTimeoutRef.current);
 
-      const atBottom = element.scrollTop + element.clientHeight >= element.scrollHeight - 20;
-      if (atBottom && autoAdvance && currentSlide < slides.length - 1 && !isSpiritSlideIndex(currentSlide) && !narrationBusyRef.current) {
-        userScrollTimeoutRef.current = setTimeout(() => {
-          setIsUserScrolling(false);
-          isUserScrollingRef.current = false;
-          goToNextSlide();
-        }, 1200);
-      } else {
-        userScrollTimeoutRef.current = setTimeout(() => {
-          setIsUserScrolling(false);
-          isUserScrollingRef.current = false;
-        }, 2000);
-      }
+      // They are reading at their own pace now: reaching the bottom must not
+      // change the slide (it used to, 1.2s later, even while paused).
+      markReaderScrolled();
+      userScrollTimeoutRef.current = setTimeout(() => {
+        setIsUserScrolling(false);
+        isUserScrollingRef.current = false;
+      }, 2000);
     };
 
     element.addEventListener('scroll', handleScroll, { passive: true });
@@ -978,6 +977,8 @@ export const DevotionalModule: React.FC<Props> = ({
               // finishing used to cut prayer time off partway through).
               setTimeout(() => {
                 if (isSpiritSlideIndex(currentSlideRef.current)) return;
+                // Paused, held, or already moved on: leave the slide alone.
+                if (isPausedRef.current || isHoldingRef.current || currentSlideRef.current !== currentSlideValue) return;
                 if (currentSlideValue < slides.length - 1) {
                   console.log('⏭️ [DevotionalModule] Advancing to next slide:', currentSlideValue + 1);
                   goToNextSlide();
@@ -1090,6 +1091,7 @@ export const DevotionalModule: React.FC<Props> = ({
               {locScripture.text && (
                 currentSlideData.isLongPassage ? (
                   <div
+                    key={currentSlide}
                     ref={contentRef}
                     className="relative text-left max-h-[42vh] md:max-h-[58vh] overflow-y-auto pr-2"
                   >
