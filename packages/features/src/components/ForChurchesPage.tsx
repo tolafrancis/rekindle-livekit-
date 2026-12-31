@@ -28,7 +28,7 @@ const FAQ: Array<[string, string]> = [
   ['How much does ReKindle cost for a church?', 'You can create a ministry and start for free. Larger needs, like more meeting hours or live channels, are covered by partner plans you can choose later.'],
   ['Do we need streaming equipment?', 'No. A phone or laptop is enough to go live. If you already use OBS or a hardware encoder, you can stream from that instead.'],
   ['Can we claim Gift Aid through ReKindle?', 'Yes, for UK charities and churches. ReKindle manages declarations, works out what can be claimed and submits the claim to HMRC for you.'],
-  ['Can our members keep using WhatsApp?', 'Yes. You can send broadcasts and reminders to WhatsApp, and members can choose to get their daily devotional there too.'],
+  ['Can our members keep using WhatsApp?', 'Yes. You can send broadcasts to WhatsApp, and members choose whether to receive them.'],
 ];
 
 const ForChurchesPage: React.FC = () => {

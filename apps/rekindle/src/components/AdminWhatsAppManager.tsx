@@ -14,7 +14,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { toast } from './ui/use-toast';
 import {
   Wallet, MessageSquare, Users, DollarSign, TrendingUp,
-  RefreshCw, Search, CheckCircle2, XCircle, Clock, AlertTriangle,
+  RefreshCw, Search, CheckCircle2, XCircle, Clock,
   Shield, Phone, Building2, Eye, Gift, Zap, Send, Filter,
   ChevronDown, ChevronUp, Loader2, CreditCard,
 } from 'lucide-react';
@@ -177,9 +177,6 @@ export const AdminWhatsAppManager: React.FC = () => {
   const [subSearch, setSubSearch] = useState('');
   const [subChannelFilter, setSubChannelFilter] = useState('all');
   const [subLoading, setSubLoading] = useState(false);
-  const [reminderProvider, setReminderProvider] = useState<'twilio' | 'meta'>('twilio');
-  const [settingsSaving, setSettingsSaving] = useState(false);
-  const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   // Credit grant modal
   const [showGrantModal, setShowGrantModal]   = useState(false);
@@ -199,35 +196,6 @@ export const AdminWhatsAppManager: React.FC = () => {
     business_display_name: '',
   });
   const [provisioning, setProvisioning] = useState(false);
-
-  const loadSettings = useCallback(async () => {
-    try {
-      const { data } = await supabase
-        .from('platform_settings')
-        .select('value')
-        .eq('key', 'whatsapp_reminder_provider')
-        .maybeSingle();
-      if (data?.value) setReminderProvider(data.value as 'twilio' | 'meta');
-      setSettingsLoaded(true);
-    } catch (err) {
-      console.error('Error loading settings:', err);
-      setSettingsLoaded(true);
-    }
-  }, []);
-
-  const saveSettings = async () => {
-    setSettingsSaving(true);
-    try {
-      await supabase
-        .from('platform_settings')
-        .upsert({ key: 'whatsapp_reminder_provider', value: reminderProvider, updated_at: new Date().toISOString() }, { onConflict: 'key' });
-      toast({ title: t('adminWhatsAppManager', 'settingsSaved', 'Settings saved'), description: t('adminWhatsAppManager', 'reminderProviderSetTo', 'Reminder provider set to {provider}').replace('{provider}', reminderProvider === 'twilio' ? 'Twilio' : 'Meta') });
-    } catch (err) {
-      toast({ title: t('adminWhatsAppManager', 'errorSavingSettings', 'Error saving settings'), variant: 'destructive' });
-    } finally {
-      setSettingsSaving(false);
-    }
-  };
 
   const loadSubscribers = useCallback(async () => {
     setSubLoading(true);
@@ -559,7 +527,6 @@ export const AdminWhatsAppManager: React.FC = () => {
           <TabsTrigger value="broadcasts"   className="gap-1.5"><Send className="h-3.5 w-3.5" />{t('adminWhatsAppManager', 'tabBroadcasts', 'Broadcasts')}</TabsTrigger>
           <TabsTrigger value="transactions" className="gap-1.5"><CreditCard className="h-3.5 w-3.5" />{t('adminWhatsAppManager', 'tabTransactions', 'Transactions')}</TabsTrigger>
           <TabsTrigger value="subscribers" className="gap-1.5" onClick={() => { if (subscribers.length === 0) loadSubscribers(); }}><Users className="h-3.5 w-3.5" />{t('adminWhatsAppManager', 'tabSubscribers', 'Subscribers')}</TabsTrigger>
-          <TabsTrigger value="settings" className="gap-1.5" onClick={() => { if (!settingsLoaded) loadSettings(); }}><Shield className="h-3.5 w-3.5" />{t('adminWhatsAppManager', 'tabSettings', 'Settings')}</TabsTrigger>
         </TabsList>
 
         {/* ── OVERVIEW ── */}
@@ -1002,99 +969,6 @@ export const AdminWhatsAppManager: React.FC = () => {
           </Card>
         </TabsContent>
 
-        <TabsContent value="settings" className="mt-5 space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <MessageSquare className="h-4 w-4 text-green-600" />
-                {t('adminWhatsAppManager', 'reminderProviderTitle', 'WhatsApp Reminder Provider')}
-              </CardTitle>
-              <CardDescription>
-                {t('adminWhatsAppManager', 'reminderProviderDesc', 'Choose which provider sends automated reminders (devotional, prayer, bible reading, etc). Broadcasts have their own per-send toggle in the broadcast form.')}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-
-              {/* Provider cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-
-                {/* Twilio */}
-                <button
-                  type="button"
-                  onClick={() => setReminderProvider('twilio')}
-                  className={`text-left rounded-xl border-2 p-4 transition-all ${
-                    reminderProvider === 'twilio'
-                      ? 'border-blue-500 bg-blue-50'
-                      : 'border-gray-200 bg-white hover:border-gray-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-semibold text-sm">Twilio</span>
-                    {reminderProvider === 'twilio' && (
-                      <Badge className="bg-blue-500 text-white text-xs">{t('adminWhatsAppManager', 'active', 'Active')}</Badge>
-                    )}
-                  </div>
-                  <p className="text-xs text-gray-500 mb-3">
-                    {t('adminWhatsAppManager', 'twilioDesc', 'Sends via Twilio Programmable Messaging using pre-approved Content Templates. Easier setup, slightly higher per-message cost.')}
-                  </p>
-                  <div className="space-y-1">
-                    <p className="text-xs text-gray-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500" /> {t('adminWhatsAppManager', 'twilioFeature1', 'No business verification needed')}</p>
-                    <p className="text-xs text-gray-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500" /> {t('adminWhatsAppManager', 'twilioFeature2', 'Templates: 9 approved')}</p>
-                    <p className="text-xs text-gray-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500" /> Secrets: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM</p>
-                  </div>
-                </button>
-
-                {/* Meta */}
-                <button
-                  type="button"
-                  onClick={() => setReminderProvider('meta')}
-                  className={`text-left rounded-xl border-2 p-4 transition-all ${
-                    reminderProvider === 'meta'
-                      ? 'border-green-500 bg-green-50'
-                      : 'border-gray-200 bg-white hover:border-gray-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-semibold text-sm">Meta (Direct)</span>
-                    {reminderProvider === 'meta' && (
-                      <Badge className="bg-green-500 text-white text-xs">{t('adminWhatsAppManager', 'active', 'Active')}</Badge>
-                    )}
-                  </div>
-                  <p className="text-xs text-gray-500 mb-3">
-                    {t('adminWhatsAppManager', 'metaDesc', 'Sends directly via Meta Graph API using WhatsApp Message Templates. Cheaper per message, requires verified phone number and approved templates in Meta.')}
-                  </p>
-                  <div className="space-y-1">
-                    <p className="text-xs text-gray-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500" /> {t('adminWhatsAppManager', 'metaFeature1', 'Lower cost (~$0.005 less per message)')}</p>
-                    <p className="text-xs text-gray-600 flex items-center gap-1"><AlertTriangle className="h-3 w-3 text-amber-500" /> {t('adminWhatsAppManager', 'metaFeature2', 'Requires registered Meta phone number')}</p>
-                    <p className="text-xs text-gray-600 flex items-center gap-1"><AlertTriangle className="h-3 w-3 text-amber-500" /> Secrets: WHATSAPP_PHONE_ID, WHATSAPP_ACCESS_TOKEN</p>
-                  </div>
-                </button>
-              </div>
-
-              {/* Current status */}
-              <div className="rounded-lg bg-gray-50 border p-3 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">{t('adminWhatsAppManager', 'currentlyActive', 'Currently active')}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {t('adminWhatsAppManager', 'allReminderFunctionsUse', 'All reminder functions (devotional, prayer, bible, counselling) will use')}{' '}
-                    <strong>{reminderProvider === 'twilio' ? 'Twilio' : 'Meta Direct'}</strong>
-                  </p>
-                </div>
-                <Badge className={reminderProvider === 'twilio' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'}>
-                  {reminderProvider === 'twilio' ? 'Twilio' : 'Meta'}
-                </Badge>
-              </div>
-
-              <Button
-                onClick={saveSettings}
-                disabled={settingsSaving}
-                className="w-full bg-green-600 hover:bg-green-700 text-white"
-              >
-                {settingsSaving ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />{t('adminWhatsAppManager', 'saving', 'Saving...')}</> : t('adminWhatsAppManager', 'saveSettings', 'Save Settings')}
-              </Button>
-            </CardContent>
-          </Card>
-        </TabsContent>
       </Tabs>
 
       {/* ── Grant credits modal ── */}

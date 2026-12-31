@@ -32,11 +32,11 @@ interface Tip {
 
 // Keep this list in sync with src/lib/onboardingTips.ts
 const TIPS: Tip[] = [
-  { key: 'whatsapp_optin',  link: '#profile',
-    title: '📱 Get reminders on WhatsApp',
-    body:  'Turn on WhatsApp in Settings to receive your daily devotional and prayer nudges right where you chat.',
-    titleVi: '📱 Nhận nhắc nhở qua WhatsApp',
-    bodyVi:  'Bật WhatsApp trong Cài đặt để nhận tĩnh nguyện và lời nhắc cầu nguyện mỗi ngày ngay trong khung chat của bạn.' },
+  { key: 'todays_devotional', link: '#home',
+    title: '☀️ Start with today’s devotional',
+    body:  'Open Home to read today’s devotional: a short Scripture reading, a reflection and a prayer.',
+    titleVi: '☀️ Bắt đầu với bài tĩnh nguyện hôm nay',
+    bodyVi:  'Mở Trang chủ để đọc bài tĩnh nguyện hôm nay: một phân đoạn Kinh Thánh ngắn, lời suy ngẫm và lời cầu nguyện.' },
   { key: 'daily_reminder',  link: '#reminders',
     title: '⏰ Set your daily reminder time',
     body:  'Pick a time that works for you and let ReKindle gently nudge you to spend time with God each day.',

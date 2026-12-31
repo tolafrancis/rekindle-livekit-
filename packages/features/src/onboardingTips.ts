@@ -25,12 +25,12 @@ export interface OnboardingTip {
 export const ONBOARDING_TIPS: OnboardingTip[] = [
   // ── Phase 1: habit + opt-ins (highest value) ──────────────────────────
   {
-    key: 'whatsapp_optin',
-    title: '📱 Get reminders on WhatsApp',
-    body: 'Turn on WhatsApp in Settings to receive your daily devotional and prayer nudges right where you chat.',
-    link: '#profile',
-    titleVi: '📱 Nhận nhắc nhở qua WhatsApp',
-    bodyVi: 'Bật WhatsApp trong Cài đặt để nhận tĩnh nguyện và lời nhắc cầu nguyện mỗi ngày ngay trong khung chat của bạn.',
+    key: 'todays_devotional',
+    title: '☀️ Start with today’s devotional',
+    body: 'Open Home to read today’s devotional: a short Scripture reading, a reflection and a prayer.',
+    link: '#home',
+    titleVi: '☀️ Bắt đầu với bài tĩnh nguyện hôm nay',
+    bodyVi: 'Mở Trang chủ để đọc bài tĩnh nguyện hôm nay: một phân đoạn Kinh Thánh ngắn, lời suy ngẫm và lời cầu nguyện.',
   },
   {
     key: 'daily_reminder',

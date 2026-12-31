@@ -128,7 +128,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onSignUp, appContex
     { img: 'listen', title: t('landing', 'feat2Title', "Audio Devotionals"), desc: t('landing', 'feat2DescShort', "Listen on your commute or before bed. Download them and keep going with no signal.") },
     { img: 'worship', title: t('landing', 'featLiveTitle', "Live worship & meetings"), desc: t('landing', 'featLiveDesc', "Join services, Bible studies and prayer meetings live, in your own language with live translation.") },
     { img: 'guidance', title: t('landing', 'featGuidanceTitle', "Answers when you need them"), desc: t('landing', 'featGuidanceDesc', "Ask GraceCounsel AI questions about faith any time, or book a session with a Christian counsellor.") },
-    { img: 'community', title: t('landing', 'featCommunityTitle', "Grow together"), desc: t('landing', 'featCommunityDesc', "Join your church on ReKindle, share devotionals with friends and get reminders on WhatsApp.") },
+    { img: 'community', title: t('landing', 'featCommunityTitle', "Grow together"), desc: t('landing', 'featCommunityDesc', "Join your church on ReKindle, and share devotionals with friends.") },
   ];
 
   const startSteps = [
@@ -362,7 +362,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onSignUp, appContex
               ))}
             </div>
             <div className="rk-chips">
-              {[t('landing', 'chipOffline', "Offline reading"), t('landing', 'chipPlans', "Bible reading plans"), t('landing', 'chipMemory', "Scripture memory"), t('landing', 'chipJournal', "Prayer journal"), t('landing', 'chipWhatsapp', "WhatsApp reminders"), t('landing', 'chipLanguages', "Many languages"), t('landing', 'chipShare', "Share devotionals")].map(c => (
+              {[t('landing', 'chipOffline', "Offline reading"), t('landing', 'chipPlans', "Bible reading plans"), t('landing', 'chipMemory', "Scripture memory"), t('landing', 'chipJournal', "Prayer journal"), t('landing', 'chipLanguages', "Many languages"), t('landing', 'chipShare', "Share devotionals")].map(c => (
                 <span key={c} className="rk-chip">{c}</span>
               ))}
             </div>

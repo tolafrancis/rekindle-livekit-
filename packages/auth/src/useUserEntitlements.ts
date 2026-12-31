@@ -15,7 +15,6 @@
  *   - Live channel creation
  *   - Replay access
  *   - Advanced prayer challenges
- *   - WhatsApp devotionals & affirmations
  *   - Offline downloads
  *
  * MINISTRY (subscription_tier = 'ministry'):
