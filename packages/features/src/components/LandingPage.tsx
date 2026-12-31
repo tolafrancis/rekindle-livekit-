@@ -128,7 +128,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSignIn, onSignUp, appContex
     { img: 'listen', title: t('landing', 'feat2Title', "Audio Devotionals"), desc: t('landing', 'feat2DescShort', "Listen on your commute or before bed. Download them and keep going with no signal.") },
     { img: 'worship', title: t('landing', 'featLiveTitle', "Live worship & meetings"), desc: t('landing', 'featLiveDesc', "Join services, Bible studies and prayer meetings live, in your own language with live translation.") },
     { img: 'guidance', title: t('landing', 'featGuidanceTitle', "Answers when you need them"), desc: t('landing', 'featGuidanceDesc', "Ask GraceCounsel AI questions about faith any time, or book a session with a Christian counsellor.") },
-    { img: 'community', title: t('landing', 'featCommunityTitle', "Grow together"), desc: t('landing', 'featCommunityDesc', "Join your church on ReKindle, and share devotionals with friends.") },
+    { img: 'community', title: t('landing', 'featCommunityTitle', "Grow together"), desc: t('landing', 'featCommunityDesc', "Join your church on ReKindle and share devotionals with friends.") },
   ];
 
   const startSteps = [
