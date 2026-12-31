@@ -46,7 +46,6 @@ export default function ReplayAccessGate({
                       'Full devotional library',
                       'Live channel creation',
                       'Book summaries',
-                      'WhatsApp devotionals & affirmations',
                     ].map(b => (
                       <li key={b} className="flex items-center gap-2">
                         <Sparkles className="h-3 w-3 text-amber-500 flex-shrink-0" />

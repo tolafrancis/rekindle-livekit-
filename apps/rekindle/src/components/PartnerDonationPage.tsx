@@ -62,7 +62,6 @@ const PARTNER_BENEFITS = [
   { icon: CheckCircle2, key: 'benefitScriptureTracker', label: 'Scripture memory tracker' },
   { icon: Globe, key: 'benefitLiveChannels', label: 'Live channels access' },
   { icon: Users, key: 'benefitPrayerChallenges', label: 'Advanced prayer challenges' },
-  { icon: MessageSquare, key: 'benefitWhatsapp', label: 'WhatsApp devotionals & affirmations' },
   { icon: Sparkles, key: 'benefitAdFree', label: 'Ad-free experience' },
 ];
 

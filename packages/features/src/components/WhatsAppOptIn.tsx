@@ -11,16 +11,16 @@ import { Alert, AlertDescription } from '@rekindle/ui/alert';
 import { toast } from '@rekindle/ui/use-toast';
 import {
   MessageSquare, CheckCircle2, Phone, Loader2, ShieldCheck,
-  Info, BookOpen, Heart, Sparkles, Megaphone,
+  Info, Megaphone,
 } from 'lucide-react';
 
 // ─── Platform-level opt-in (shown in Profile Settings) ───────────────────────
 
+// Announcements are the only thing sent to people's WhatsApp. The daily
+// devotional, prayer and affirmation options were removed because nothing ever
+// sent them; their user_profiles columns keep whatever people chose before.
 interface WAPrefs {
-  devotionals:  boolean;
-  reminders:    boolean;
-  affirmations: boolean;
-  marketing:    boolean;
+  marketing: boolean;
 }
 
 export const PlatformWhatsAppOptIn: React.FC = () => {
@@ -29,12 +29,7 @@ export const PlatformWhatsAppOptIn: React.FC = () => {
 
   const [phone, setPhone]     = useState('');
   const [optedIn, setOptedIn] = useState(false);
-  const [prefs, setPrefs]     = useState<WAPrefs>({
-    devotionals:  false,
-    reminders:    false,
-    affirmations: false,
-    marketing:    false,
-  });
+  const [prefs, setPrefs]     = useState<WAPrefs>({ marketing: false });
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -42,19 +37,14 @@ export const PlatformWhatsAppOptIn: React.FC = () => {
     if (!user) return;
     supabase
       .from('user_profiles')
-      .select('phone, whatsapp_opted_in, whatsapp_devotionals, whatsapp_reminders, whatsapp_affirmations, whatsapp_marketing')
+      .select('phone, whatsapp_opted_in, whatsapp_marketing')
       .eq('user_id', user.id)
       .maybeSingle()
       .then(({ data }) => {
         if (data) {
           setPhone(data.phone ?? '');
           setOptedIn(data.whatsapp_opted_in ?? false);
-          setPrefs({
-            devotionals:  data.whatsapp_devotionals  ?? false,
-            reminders:    data.whatsapp_reminders    ?? false,
-            affirmations: data.whatsapp_affirmations ?? false,
-            marketing:    data.whatsapp_marketing    ?? false,
-          });
+          setPrefs({ marketing: data.whatsapp_marketing ?? false });
         }
         setLoaded(true);
       });
@@ -70,20 +60,13 @@ export const PlatformWhatsAppOptIn: React.FC = () => {
     setSaving(true);
     try {
       const cleanPhone = phone.trim().replace(/\s+/g, '');
-      const savedPrefs = optedIn
-        ? prefs
-        : { devotionals: false, reminders: false, affirmations: false, marketing: false };
-
       const { error: profileError } = await supabase
         .from('user_profiles')
         .update({
           phone:                 cleanPhone || null,
           whatsapp_opted_in:     optedIn,
           whatsapp_opted_in_at:  optedIn ? new Date().toISOString() : null,
-          whatsapp_devotionals:  savedPrefs.devotionals,
-          whatsapp_reminders:    savedPrefs.reminders,
-          whatsapp_affirmations: savedPrefs.affirmations,
-          whatsapp_marketing:    savedPrefs.marketing,
+          whatsapp_marketing:    optedIn && prefs.marketing,
         })
         .eq('user_id', user.id);
 
@@ -132,24 +115,6 @@ export const PlatformWhatsAppOptIn: React.FC = () => {
   if (!loaded) return null;
 
   const PREF_ITEMS: { key: keyof WAPrefs; label: string; desc: string; icon: React.ReactNode }[] = [
-    {
-      key:   'devotionals',
-      label: t('whatsAppOptIn', 'dailyDevotionals', 'Daily Devotionals'),
-      desc:  t('whatsAppOptIn', 'dailyDevotionalsDesc', 'Receive your daily devotional reading via WhatsApp'),
-      icon:  <BookOpen className="h-4 w-4 text-purple-500" />,
-    },
-    {
-      key:   'reminders',
-      label: t('whatsAppOptIn', 'prayerReminders', 'Prayer Reminders'),
-      desc:  t('whatsAppOptIn', 'prayerRemindersDesc', 'Gentle nudges to pray and maintain your streak'),
-      icon:  <Heart className="h-4 w-4 text-red-500" />,
-    },
-    {
-      key:   'affirmations',
-      label: t('whatsAppOptIn', 'dailyAffirmations', 'Daily Affirmations'),
-      desc:  t('whatsAppOptIn', 'dailyAffirmationsDesc', 'Faith-based affirmations to start your day'),
-      icon:  <Sparkles className="h-4 w-4 text-amber-500" />,
-    },
     {
       key:   'marketing',
       label: t('whatsAppOptIn', 'announcementsUpdates', 'Announcements & Updates'),
@@ -233,35 +198,6 @@ export const PlatformWhatsAppOptIn: React.FC = () => {
         </div>
       )}
 
-
-      {/* 24hr window activation */}
-      {optedIn && phone.trim() && prefs.devotionals && (
-        <div className="rounded-lg border border-green-200 bg-green-50 p-3 space-y-2">
-          <div className="flex items-start gap-2">
-            <BookOpen className="h-4 w-4 text-green-600 mt-0.5 flex-shrink-0" />
-            <div>
-              <p className="text-sm font-medium text-green-800">{t('whatsAppOptIn', 'activateDelivery', 'Activate devotional delivery')}</p>
-              <p className="text-xs text-green-700 mt-0.5">
-                {t('whatsAppOptIn', 'activateDeliveryDesc', 'To receive daily devotionals and affirmations on WhatsApp, send us a quick message to activate your account.')}
-              </p>
-            </div>
-          </div>
-          <a
-            href={`https://wa.me/${
-              (import.meta.env.VITE_WHATSAPP_SENDER_NUMBER ?? '84899183287').replace(/[^\d]/g, '')
-            }?text=Start`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 w-full rounded-md bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 transition-colors"
-          >
-            <Sparkles className="h-4 w-4" />
-            {t('whatsAppOptIn', 'tapToActivate', 'Tap to activate on WhatsApp')}
-          </a>
-          <p className="text-xs text-green-600 text-center">
-            {t('whatsAppOptIn', 'preFilledHint', 'Opens WhatsApp with a pre-filled message — just tap Send')}
-          </p>
-        </div>
-      )}
 
       <Alert className="border-blue-100 bg-blue-50 py-2">
         <ShieldCheck className="h-4 w-4 text-blue-600" />

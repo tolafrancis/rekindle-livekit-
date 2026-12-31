@@ -85,7 +85,6 @@ export const UpgradePromptModal: React.FC<Props> = ({ prompt, onClose, onUpgrade
                 'Live channel creation',
                 'Replay access',
                 'Book summaries',
-                'WhatsApp devotionals & affirmations',
               ].map(b => (
                 <div key={b} className="flex items-center gap-2 text-sm text-gray-600">
                   <Sparkles className="h-3 w-3 text-amber-500 flex-shrink-0" />

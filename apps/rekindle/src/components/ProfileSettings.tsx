@@ -386,7 +386,7 @@ export const ProfileSettings: React.FC = () => {
               </SelectContent>
             </Select>
             <p className="text-xs text-gray-500">
-              {t('profileSettings', 'timezoneHelper', 'Used to send WhatsApp reminders at the right local time')}
+              {t('profileSettings', 'timezoneHelper', 'Used to send reminders at the right local time')}
             </p>
           </div>
 
